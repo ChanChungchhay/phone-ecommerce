@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KHQR payment — SMCS prototype</title>
+<link rel="icon" href="../brand/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/proto.css">
+<script src="assets/i18n.js"></script>
+<script src="assets/proto.js"></script>
+</head>
+<body data-screen-id="SF-14" data-title-key="title.payment" data-states="pending verifying paid expired failed review offline">
+<div data-include="proto-banner"></div>
+<header class="site-header"><div class="container bar">
+  <a class="brand" href="storefront-home.html"><img src="../brand/mark.svg" alt="" width="32" height="32"><span>SMCS</span></a>
+  <div class="header-actions">
+    <a class="btn btn-ghost" data-screen="SF-23"><span data-icon="info"></span><span data-i18n="co.help"></span></a>
+    <button type="button" class="icon-btn" data-action="lang" data-i18n-attr="aria-label:nav.lang;title:nav.lang"><span data-icon="globe"></span></button>
+  </div>
+</div></header>
+
+<main id="main" tabindex="-1" class="container" style="max-width:560px;padding-block:var(--space-6) var(--space-16)">
+  <div class="offline-bar" role="status" data-when="offline" style="border-radius:var(--radius-md);margin-bottom:var(--space-4)"><span data-icon="wifi-off"></span><span data-i18n="pay.offline"></span></div>
+  <div class="card card-pad khqr">
+    <div class="row" style="justify-content:center">
+      <span class="badge badge-sim"><span data-icon="info"></span><span data-i18n="pay.test"></span></span>
+    </div>
+    <h1 data-unless="paid verifying expired failed review" data-i18n="pay.title"></h1>
+    <dl class="kv" style="text-align:left">
+      <dt data-i18n="pay.order"></dt><dd class="mono">SO-2026-000123</dd>
+      <dt data-i18n="pay.amount"></dt><dd class="num" style="font-size:var(--fs-title-sm);font-weight:700">$670.00 USD</dd>
+      <dt data-i18n="pay.merchant"></dt><dd>SMCS Demo Store</dd>
+    </dl>
+
+    <!-- pending (also shown, dimmed, while offline) -->
+    <div class="khqr" data-when="pending offline">
+      <div class="qr-frame" data-qr="11" role="img" data-i18n-attr="aria-label:pay.qralt"><span class="qr-sim" data-i18n="pay.qrsim"></span></div>
+      <div role="timer" aria-live="off">
+        <p class="small muted"><span data-i18n="pay.expires"></span> 10:57 (<span data-i18n="tz.pp"></span>)</p>
+        <p class="timer" id="remaining" aria-describedby="remaining-label">14:32</p>
+        <p class="small muted" id="remaining-label" data-i18n="pay.remaining"></p>
+      </div>
+      <p id="pay-status" role="status" class="row" style="justify-content:center"><span class="badge badge-info"><span data-icon="clock"></span><span data-i18n="pay.state.pending"></span></span></p>
+      <p data-i18n="pay.instructions"></p>
+      <div class="panel small" style="text-align:left"><p data-i18n="pay.samephone"></p></div>
+      <div class="row" style="justify-content:center">
+        <button type="button" class="btn btn-secondary" id="save-qr"><span data-icon="download"></span><span data-i18n="pay.saveqr"></span></button>
+        <a class="btn btn-ghost" data-screen="SF-16"><span data-i18n="pay.cancel"></span></a>
+      </div>
+    </div>
+
+    <div class="khqr" data-when="verifying" role="status">
+      <div class="state-icon" data-icon="refresh" style="width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--info-soft);color:var(--info)"></div>
+      <h1 data-i18n="pay.state.verifying"></h1>
+      <div class="progress-indeterminate" aria-hidden="true"></div>
+      <p class="muted" data-i18n="pay.state.verifying.body"></p>
+    </div>
+
+    <div class="khqr" data-when="paid">
+      <svg class="check-draw" width="64" height="64" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--success)"><circle cx="12" cy="12" r="11" fill="var(--success-soft)"/><path d="m7 12.5 3.2 3.2L17 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h1 id="paid-title" tabindex="-1" data-i18n="pay.state.paid"></h1>
+      <p class="muted" data-i18n="pay.state.paid.body"></p>
+      <section class="panel" style="width:100%;text-align:left" aria-labelledby="tl-title">
+        <h2 id="tl-title" style="font-size:var(--fs-body);line-height:var(--lh-body);margin-bottom:var(--space-3)" data-i18n="order.timeline"></h2>
+        <ol class="timeline">
+          <li><span class="tl-dot"></span><div><p style="font-weight:600" data-i18n="tl.placed"></p><p class="small muted">10:42</p></div></li>
+          <li><span class="tl-dot"></span><div><p style="font-weight:600" data-i18n="tl.paid"></p><p class="small muted">10:45 · KHQR</p></div></li>
+          <li class="pending"><span class="tl-dot"></span><div><p data-i18n="tl.preparing"></p></div></li>
+          <li class="pending"><span class="tl-dot"></span><div><p data-i18n="tl.shipped"></p></div></li>
+          <li class="pending"><span class="tl-dot"></span><div><p data-i18n="tl.delivered"></p></div></li>
+        </ol>
+      </section>
+      <div class="row" style="justify-content:center"><a class="btn btn-primary" data-screen="SF-16"><span data-i18n="pay.vieworder"></span></a><a class="btn btn-secondary" href="storefront-home.html"><span data-i18n="cart.continue"></span></a></div>
+    </div>
+
+    <div class="khqr" data-when="expired failed">
+      <div class="state-icon" data-icon="clock" style="width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--warning-soft);color:var(--warning)"></div>
+      <h1 data-when="expired" data-i18n="pay.state.expired"></h1>
+      <h1 data-when="failed" data-i18n="pay.state.failed"></h1>
+      <p class="muted" data-when="expired" data-i18n="pay.state.expired.body"></p>
+      <p class="muted" data-when="failed" data-i18n="pay.state.failed.body"></p>
+      <div class="row" style="justify-content:center"><button type="button" class="btn btn-primary" data-set-state="pending"><span data-icon="refresh"></span><span data-i18n="pay.newqr"></span></button><a class="btn btn-secondary" data-screen="SF-16"><span data-i18n="pay.vieworder"></span></a></div>
+    </div>
+
+    <div class="khqr" data-when="review">
+      <div class="state-icon" data-icon="shield" style="width:56px;height:56px;border-radius:50%;display:grid;place-items:center;background:var(--info-soft);color:var(--info)"></div>
+      <h1 data-i18n="pay.state.review"></h1>
+      <p class="muted" data-i18n="pay.state.review.body"></p>
+      <div class="row" style="justify-content:center"><a class="btn btn-primary" data-screen="SF-16"><span data-i18n="pay.vieworder"></span></a><a class="btn btn-secondary" data-screen="SF-23"><span data-i18n="nav.support"></span></a></div>
+    </div>
+  </div>
+
+  <details class="panel small" style="margin-top:var(--space-6)">
+    <summary data-i18n="pay.dev"></summary>
+    <p class="muted" style="margin-block:var(--space-2)" data-i18n="pay.dev.note"></p>
+    <div class="row">
+      <button type="button" class="btn btn-secondary" data-set-state="verifying">verifying</button>
+      <button type="button" class="btn btn-secondary" data-set-state="paid">paid</button>
+      <button type="button" class="btn btn-secondary" data-set-state="failed">failed</button>
+      <button type="button" class="btn btn-secondary" data-set-state="expired">expired</button>
+      <button type="button" class="btn btn-secondary" data-set-state="review">review</button>
+      <button type="button" class="btn btn-secondary" id="jump">-2 min</button>
+    </div>
+  </details>
+</main>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var left = 14 * 60 + 32, warned = false, timer = null;
+    var out = document.getElementById("remaining");
+    function fmt(s) { return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); }
+    function tick() {
+      if (document.body.dataset.state !== "pending") return;
+      left = Math.max(0, left - 1);
+      out.textContent = fmt(left);
+      if (left <= 120 && !warned) { warned = true; SMCS.announce(SMCS.t("pay.twomin")); }
+      if (left === 0) SMCS.setState("expired");
+    }
+    timer = window.setInterval(tick, 1000);
+    document.getElementById("jump").addEventListener("click", function () { left = 121; SMCS.setState("pending"); });
+    document.getElementById("save-qr").addEventListener("click", function () { SMCS.toast(SMCS.t("pay.saved"), "download"); });
+    document.addEventListener("smcs:state", function (e) {
+      if (e.detail === "pending") { if (left === 0) left = 15 * 60; warned = left <= 120; out.textContent = fmt(left); }
+      if (e.detail === "paid") { var h = document.getElementById("paid-title"); h.focus(); SMCS.announce(SMCS.t("pay.state.paid")); }
+      if (e.detail === "verifying") SMCS.announce(SMCS.t("pay.state.verifying"));
+      if (e.detail === "expired" || e.detail === "failed") SMCS.announce(SMCS.t("pay.state." + e.detail), true);
+    });
+  });
+</script>
+</body>
+</html>

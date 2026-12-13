@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Admin — SMCS prototype</title>
+<link rel="icon" href="../brand/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/proto.css">
+<script src="assets/i18n.js"></script>
+<script src="assets/proto.js"></script>
+</head>
+<body data-screen-id="AD-01" data-title-key="title.admin" data-states="default loading empty error">
+<div data-include="proto-banner"></div>
+<div class="admin">
+  <div data-include="admin-side" data-current="AD-19"></div>
+  <div style="min-width:0">
+    <header class="admin-top">
+      <button type="button" class="icon-btn hide-lg" data-open="nav-drawer" data-i18n-attr="aria-label:nav.menu"><span data-icon="menu"></span></button>
+      <span class="small muted admin-date" data-i18n="ad.today"></span>
+      <div style="margin-left:auto" class="row">
+        <button type="button" class="icon-btn" data-action="lang" data-i18n-attr="aria-label:nav.lang;title:nav.lang"><span data-icon="globe"></span></button>
+        <button type="button" class="icon-btn" data-action="theme" data-i18n-attr="aria-label:nav.theme;title:nav.theme"><span data-icon="moon"></span></button>
+        <a class="btn btn-ghost" data-screen="ST-01" aria-label="Chantha (manager)"><span data-icon="user"></span><span class="admin-user-name">Chantha (manager)</span></a>
+      </div>
+    </header>
+    <main id="main" tabindex="-1" class="admin-main stack">
+      <div class="spread"><h1 data-i18n="ad.dashboard"></h1><span class="badge badge-sim" data-i18n="proto.simulated"></span></div>
+      <div class="kpis">
+        <a class="kpi" href="#orders" data-filter="processing"><span class="small muted" data-i18n="ad.kpi.toprocess"></span><span class="n">6</span><span class="caption muted" data-i18n="ad.kpi.today"></span></a>
+        <a class="kpi" href="#orders" data-filter="awaiting"><span class="small muted" data-i18n="ad.kpi.awaiting"></span><span class="n">3</span><span class="caption muted" data-i18n="ad.kpi.holds"></span></a>
+        <a class="kpi" href="#orders" data-filter="pickup"><span class="small muted" data-i18n="ad.kpi.pickup"></span><span class="n">2</span><span class="caption muted" data-i18n="ad.kpi.today"></span></a>
+        <a class="kpi" data-screen="AD-26"><span class="small muted" data-i18n="ad.kpi.exceptions"></span><span class="n" style="color:var(--warning)">1</span><span class="caption muted" data-i18n="ad.kpi.review"></span></a>
+      </div>
+
+      <section id="orders" class="table-cards" aria-labelledby="orders-title" tabindex="-1">
+        <div class="spread" style="margin-top:var(--space-6)"><h2 id="orders-title" data-i18n="ad.orders"></h2>
+          <div class="row"><button type="button" class="btn btn-secondary" data-open="export-dialog"><span data-icon="download"></span><span data-i18n="ad.export"></span></button></div>
+        </div>
+        <div class="filter-bar" role="search">
+          <div class="search-field"><span data-icon="search"></span><label class="sr-only" for="o-q" data-i18n="ad.search"></label><input id="o-q" class="input" type="search" data-i18n-attr="placeholder:ad.search"></div>
+          <label class="sr-only" for="o-status" data-i18n="col.status"></label>
+          <select id="o-status" class="select" style="width:auto"><option data-i18n="ad.status.all"></option><option data-i18n="ost.pending"></option><option data-i18n="ost.confirmed"></option><option data-i18n="ost.infulfillment"></option><option data-i18n="ost.completed"></option><option data-i18n="ost.cancelled"></option></select>
+          <label class="sr-only" for="o-channel" data-i18n="col.channel"></label>
+          <select id="o-channel" class="select" style="width:auto"><option data-i18n="ad.channel.all"></option><option>ONLINE</option><option>POS</option></select>
+          <button type="button" class="btn btn-ghost" data-set-state="empty"><span data-i18n="ad.demoempty"></span></button>
+        </div>
+
+        <div class="table-wrap" data-when="default">
+          <table class="data-table">
+            <caption data-i18n="ad.table.caption"></caption>
+            <thead><tr>
+              <th scope="col" class="sticky-col" aria-sort="none"><button type="button"><span data-i18n="col.order"></span><span data-icon="chevron-down" data-icon-class="icon-sm"></span></button></th>
+              <th scope="col" class="col-optional" data-i18n="col.channel"></th>
+              <th scope="col" data-i18n="col.customer"></th>
+              <th scope="col" data-i18n="col.status"></th>
+              <th scope="col" data-i18n="col.payment"></th>
+              <th scope="col" class="col-optional" data-i18n="col.fulfillment"></th>
+              <th scope="col" class="num" aria-sort="none"><button type="button"><span data-i18n="col.total"></span></button></th>
+              <th scope="col" class="col-optional" aria-sort="descending"><button type="button"><span data-i18n="col.placed"></span><span data-icon="chevron-down" data-icon-class="icon-sm"></span></button></th>
+              <th scope="col"><span class="sr-only" data-i18n="col.actions"></span></th>
+            </tr></thead>
+            <tbody>
+              <tr><td class="sticky-col mono" data-label="Order">SO-2026-000124</td><td class="col-optional" data-label="Channel">ONLINE</td><td data-label="Customer">Dara Sok</td><td data-label="Status"><span class="badge badge-info" data-i18n="ost.confirmed"></span></td><td data-label="Payment"><span class="badge badge-success" data-i18n="pst.paid"></span> KHQR</td><td class="col-optional" data-label="Fulfillment" data-i18n="fst.processing"></td><td class="num" data-label="Total">$670.00</td><td class="col-optional" data-label="Placed">10:42</td><td data-label=""><button type="button" class="btn btn-secondary" style="min-height:36px" data-open="order-drawer"><span data-i18n="ad.view"></span><span class="sr-only"> SO-2026-000124</span></button></td></tr>
+              <tr><td class="sticky-col mono" data-label="Order">SO-2026-000123</td><td class="col-optional" data-label="Channel">ONLINE</td><td data-label="Customer">Sophea Chan</td><td data-label="Status"><span class="badge" data-i18n="ost.pending"></span></td><td data-label="Payment"><span class="badge badge-warning" data-i18n="pst.awaiting"></span> KHQR</td><td class="col-optional" data-label="Fulfillment" data-i18n="fst.notstarted"></td><td class="num" data-label="Total">$670.00</td><td class="col-optional" data-label="Placed">10:41</td><td data-label=""><button type="button" class="btn btn-secondary" style="min-height:36px" data-open="order-drawer"><span data-i18n="ad.view"></span><span class="sr-only"> SO-2026-000123</span></button></td></tr>
+              <tr><td class="sticky-col mono" data-label="Order">SO-2026-000122</td><td class="col-optional" data-label="Channel">POS</td><td data-label="Customer" data-i18n="ad.walkin"></td><td data-label="Status"><span class="badge badge-success" data-i18n="ost.completed"></span></td><td data-label="Payment"><span class="badge badge-success" data-i18n="pst.paid"></span> Cash</td><td class="col-optional" data-label="Fulfillment" data-i18n="fst.handedover"></td><td class="num" data-label="Total">$428.00</td><td class="col-optional" data-label="Placed">10:20</td><td data-label=""><button type="button" class="btn btn-secondary" style="min-height:36px" data-open="order-drawer"><span data-i18n="ad.view"></span><span class="sr-only"> SO-2026-000122</span></button></td></tr>
+              <tr><td class="sticky-col mono" data-label="Order">SO-2026-000121</td><td class="col-optional" data-label="Channel">ONLINE</td><td data-label="Customer">Vannak Lim</td><td data-label="Status"><span class="badge badge-info" data-i18n="ost.confirmed"></span></td><td data-label="Payment"><span class="badge" data-i18n="pst.atpickup"></span></td><td class="col-optional" data-label="Fulfillment" data-i18n="fst.ready"></td><td class="num" data-label="Total">$239.00</td><td class="col-optional" data-label="Placed">09:58</td><td data-label=""><button type="button" class="btn btn-secondary" style="min-height:36px" data-open="order-drawer"><span data-i18n="ad.view"></span><span class="sr-only"> SO-2026-000121</span></button></td></tr>
+              <tr><td class="sticky-col mono" data-label="Order">SO-2026-000120</td><td class="col-optional" data-label="Channel">ONLINE</td><td data-label="Customer">Malis Keo</td><td data-label="Status"><span class="badge badge-info" data-i18n="ost.infulfillment"></span></td><td data-label="Payment"><span class="badge badge-warning" data-i18n="pst.codunpaid"></span></td><td class="col-optional" data-label="Fulfillment" data-i18n="fst.shipped"></td><td class="num" data-label="Total">$179.00</td><td class="col-optional" data-label="Placed">09:31</td><td data-label=""><button type="button" class="btn btn-secondary" style="min-height:36px" data-open="order-drawer"><span data-i18n="ad.view"></span><span class="sr-only"> SO-2026-000120</span></button></td></tr>
+              <tr><td class="sticky-col mono" data-label="Order">SO-2026-000118</td><td class="col-optional" data-label="Channel">ONLINE</td><td data-label="Customer">Bopha Meas</td><td data-label="Status"><span class="badge" data-i18n="ost.pending"></span></td><td data-label="Payment"><span class="badge badge-danger" data-i18n="pst.review"></span></td><td class="col-optional" data-label="Fulfillment" data-i18n="fst.notstarted"></td><td class="num" data-label="Total">$389.00</td><td class="col-optional" data-label="Placed">09:12</td><td data-label=""><button type="button" class="btn btn-secondary" style="min-height:36px" data-open="order-drawer"><span data-i18n="ad.view"></span><span class="sr-only"> SO-2026-000118</span></button></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="spread small muted" data-when="default" style="margin-top:var(--space-3)"><span data-i18n="ad.showing"></span><button type="button" class="btn btn-secondary"><span data-i18n="ad.loadmore"></span></button></div>
+
+        <div class="table-wrap" data-when="loading" aria-busy="true"><p class="sr-only" data-i18n="loading"></p>
+          <div aria-hidden="true" style="padding:var(--space-4)"><div class="skeleton sk-line" style="height:20px"></div><div class="skeleton sk-line" style="height:20px;margin-top:20px"></div><div class="skeleton sk-line" style="height:20px;margin-top:20px"></div><div class="skeleton sk-line" style="height:20px;margin-top:20px"></div><div class="skeleton sk-line" style="height:20px;margin-top:20px;width:70%"></div></div>
+        </div>
+        <div class="state" data-when="empty"><div class="state-icon" data-icon="receipt"></div><h3 data-i18n="ad.empty.title"></h3><p data-i18n="ad.empty.body"></p><button type="button" class="btn btn-primary" data-set-state="default"><span data-i18n="f.clear"></span></button></div>
+        <div class="state" role="alert" data-when="error"><div class="state-icon" data-icon="alert"></div><h3 data-i18n="error.title"></h3><p data-i18n="error.body"></p><button type="button" class="btn btn-secondary" data-set-state="default"><span data-icon="refresh"></span><span data-i18n="error.retry"></span></button></div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- AD-20 order detail drawer -->
+<dialog id="order-drawer" class="drawer" aria-labelledby="od-title">
+  <div class="dialog-head"><div><p class="small muted" data-i18n="ad.detail"></p><h2 id="od-title" class="mono">SO-2026-000124</h2></div><button type="button" class="icon-btn" data-close data-i18n-attr="aria-label:proto.close"><span data-icon="x"></span></button></div>
+  <div class="dialog-body stack">
+    <div class="row"><span class="badge badge-info"><span data-i18n="col.status"></span>: <span data-i18n="ost.confirmed"></span></span><span class="badge badge-success"><span data-i18n="col.payment"></span>: <span data-i18n="pst.paid"></span></span><span class="badge"><span data-i18n="col.fulfillment"></span>: <span data-i18n="fst.processing"></span></span></div>
+    <dl class="kv"><dt data-i18n="col.customer"></dt><dd><a data-screen="AD-22">Dara Sok</a> · 012 ••• 678</dd><dt data-i18n="co.delivery"></dt><dd>Phnom Penh · Street 271</dd><dt data-i18n="col.payment"></dt><dd><a data-screen="AD-25">KHQR · PA-2026-000311</a> · <span data-i18n="ad.verified"></span></dd></dl>
+    <div class="panel stack-sm"><h3 style="font-size:var(--fs-body);line-height:var(--lh-body)" data-i18n="ad.lines"></h3>
+      <div class="spread"><span>Aster A2 Pro 256 GB · <span data-i18n="color.midnight"></span></span><span class="num">$649.00</span></div>
+      <p class="small"><span data-i18n="ad.allocated"></span>: IMEI <span class="mono">••••0029</span> <a data-screen="AD-11" class="small" data-i18n="ad.unit"></a></p>
+      <div class="spread"><span>Tonle 33W charger ×1</span><span class="num">$19.00</span></div>
+      <div class="spread"><span data-i18n="co.deliveryfee"></span><span class="num">$2.00</span></div>
+      <div class="spread" style="font-weight:700"><span data-i18n="co.total"></span><span class="num">$670.00</span></div>
+    </div>
+    <section aria-labelledby="od-tl"><h3 id="od-tl" style="font-size:var(--fs-body);line-height:var(--lh-body);margin-bottom:var(--space-3)" data-i18n="order.timeline"></h3>
+      <ol class="timeline"><li><span class="tl-dot"></span><div><p data-i18n="tl.placed"></p><p class="small muted">10:42 · Dara Sok</p></div></li><li><span class="tl-dot"></span><div><p data-i18n="tl.paid"></p><p class="small muted">10:45 · system (verified)</p></div></li><li><span class="tl-dot"></span><div><p data-i18n="ad.tl.allocated"></p><p class="small muted">10:51 · Chantha</p></div></li></ol>
+    </section>
+    <p class="hint" data-i18n="ad.allowed"></p>
+  </div>
+  <div class="dialog-foot"><button type="button" class="btn btn-danger" data-open="cancel-dialog"><span data-i18n="ad.confirmcancel"></span></button><button type="button" class="btn btn-primary" id="mark-packed"><span data-icon="package"></span><span data-i18n="ad.markpacked"></span></button></div>
+</dialog>
+
+<!-- Destructive confirmation (AT-BR27-3) -->
+<dialog id="cancel-dialog" aria-labelledby="cx-title" aria-describedby="cx-body">
+  <div class="dialog-head"><h2 id="cx-title" data-i18n="ad.cancel.title"></h2><button type="button" class="icon-btn" data-close data-i18n-attr="aria-label:proto.close"><span data-icon="x"></span></button></div>
+  <form class="dialog-body stack" id="cx-form" novalidate>
+    <p id="cx-body" data-i18n="ad.cancel.body"></p>
+    <div class="field"><label for="cx-reason" data-i18n="ad.reason"></label><textarea id="cx-reason" class="input" required aria-describedby="cx-err"></textarea><p id="cx-err" class="error-text" hidden><span data-icon="alert" data-icon-class="icon-sm"></span><span data-i18n="ad.reason.required"></span></p></div>
+  </form>
+  <div class="dialog-foot"><button type="button" class="btn btn-secondary" data-close autofocus><span data-i18n="ad.keep"></span></button><button type="button" class="btn btn-danger" id="cx-confirm"><span data-i18n="ad.confirmcancel"></span></button></div>
+</dialog>
+
+<!-- Export (AT-BR27-2) -->
+<dialog id="export-dialog" aria-labelledby="ex-title">
+  <div class="dialog-head"><h2 id="ex-title" data-i18n="ad.export.title"></h2><button type="button" class="icon-btn" data-close data-i18n-attr="aria-label:proto.close"><span data-icon="x"></span></button></div>
+  <div class="dialog-body stack">
+    <p data-i18n="ad.export.filters"></p>
+    <label class="check"><input type="checkbox"><span data-i18n="ad.export.pii"></span></label>
+    <p class="hint" data-i18n="ad.export.audit"></p>
+  </div>
+  <div class="dialog-foot"><button type="button" class="btn btn-secondary" data-close><span data-i18n="st.cancel"></span></button><button type="button" class="btn btn-primary" data-close id="ex-go"><span data-icon="download"></span><span data-i18n="ad.export"></span></button></div>
+</dialog>
+
+<!-- Mobile navigation drawer -->
+<dialog id="nav-drawer" class="drawer" aria-labelledby="nav-title" style="margin:0 auto 0 0">
+  <div class="dialog-head"><h2 id="nav-title" data-i18n="nav.menu"></h2><button type="button" class="icon-btn" data-close data-i18n-attr="aria-label:proto.close"><span data-icon="x"></span></button></div>
+  <div class="dialog-body"><div data-include="admin-side" data-current="AD-19"></div></div>
+</dialog>
+<style>#nav-drawer .admin-side { display: block; border: 0; padding: 0; }</style>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    document.getElementById("cx-confirm").addEventListener("click", function () {
+      var r = document.getElementById("cx-reason"), err = document.getElementById("cx-err");
+      if (!r.value.trim()) { r.setAttribute("aria-invalid", "true"); err.hidden = false; r.focus(); return; }
+      document.getElementById("cancel-dialog").close();
+      var d = document.getElementById("order-drawer"); if (d.open) d.close();
+      SMCS.toast(SMCS.t("ad.cancelled"), "check");
+    });
+    document.getElementById("mark-packed").addEventListener("click", function () { SMCS.toast(SMCS.t("ad.packed"), "package"); });
+    document.getElementById("ex-go").addEventListener("click", function () { SMCS.toast(SMCS.t("ad.exported"), "download"); });
+    document.addEventListener("smcs:lang", function () {
+      document.querySelectorAll(".data-table td[data-label]").forEach(function (td, i) {
+        var keys = ["col.order", "col.channel", "col.customer", "col.status", "col.payment", "col.fulfillment", "col.total", "col.placed", ""];
+        var k = keys[td.cellIndex]; td.dataset.label = k ? SMCS.t(k) : "";
+      });
+    });
+    document.dispatchEvent(new CustomEvent("smcs:lang"));
+  });
+</script>
+</body>
+</html>

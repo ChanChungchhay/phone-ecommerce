@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Product — SMCS prototype</title>
+<link rel="icon" href="../brand/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/proto.css">
+<script src="assets/i18n.js"></script>
+<script src="assets/proto.js"></script>
+</head>
+<body class="has-bottom-nav" data-screen-id="SF-05" data-title-key="title.product" data-states="default out-of-stock used-unit loading error">
+<div data-include="sf-header" data-current="shop"></div>
+<main id="main" tabindex="-1">
+  <div class="container">
+    <nav class="small muted" data-i18n-attr="aria-label:nav.breadcrumb" style="padding-top:var(--space-6)">
+      <a href="storefront-home.html" data-i18n="nav.home"></a> / <a href="storefront-shop.html" data-i18n="shop.title"></a> /
+      <span aria-current="page" data-unless="used-unit">Aster A2 Pro</span><span aria-current="page" data-when="used-unit">Aster A1</span>
+    </nav>
+
+    <div class="pdp" data-unless="loading error">
+      <section class="pdp-gallery" data-i18n-attr="aria-label:pdp.gallery">
+        <div class="media square" id="pdp-media" style="--device:#1F2937">
+          <div class="device"></div>
+          <span class="placeholder-tag" data-i18n="placeholder"></span>
+        </div>
+        <div class="thumbs" role="group" data-i18n-attr="aria-label:pdp.gallery">
+          <button type="button" aria-current="true" data-i18n-attr="aria-label:pdp.image.n" data-i18n-vars='{"n":"1"}' data-thumb="#1F2937"><span class="device" style="--device:#1F2937;width:30%"></span></button>
+          <button type="button" data-i18n-attr="aria-label:pdp.image.n" data-i18n-vars='{"n":"2"}' data-thumb="#374151"><span class="device" style="--device:#374151;width:30%;transform:rotate(-12deg)"></span></button>
+          <button type="button" data-i18n-attr="aria-label:pdp.image.n" data-i18n-vars='{"n":"3"}' data-thumb="#111827"><span class="device" style="--device:#111827;width:24%"></span></button>
+          <button type="button" data-i18n-attr="aria-label:pdp.image.n" data-i18n-vars='{"n":"4"}' data-thumb="#4B5563"><span class="device" style="--device:#4B5563;width:30%;transform:rotate(10deg)"></span></button>
+        </div>
+      </section>
+
+      <section class="stack" aria-labelledby="pdp-title">
+        <div class="row">
+          <span class="badge badge-info" data-unless="used-unit" data-i18n="cond.new"></span>
+          <span class="badge badge-primary" data-when="used-unit" data-i18n="grade.a"></span>
+          <span class="badge badge-sim" data-i18n="proto.simulated"></span>
+        </div>
+        <h1 id="pdp-title" style="font-size:var(--fs-display-sm);line-height:var(--lh-display-sm)"><span data-unless="used-unit">Aster A2 Pro</span><span data-when="used-unit">Aster A1</span></h1>
+        <div>
+          <p class="price" style="font-size:var(--fs-title);line-height:var(--lh-title)"><span data-unless="used-unit">$649.00</span><span data-when="used-unit">$389.00</span></p>
+          <p class="estimate"><span data-unless="used-unit">≈ ៛2,660,900</span><span data-when="used-unit">≈ ៛1,594,900</span> · <span data-i18n="est.label"></span></p>
+        </div>
+        <p>
+          <span data-when="default used-unit" class="badge badge-success"><span data-icon="check"></span><span data-i18n="stock.in"></span></span>
+          <span data-when="out-of-stock" class="badge badge-danger"><span data-icon="x"></span><span data-i18n="stock.out"></span></span>
+          <span class="small muted" style="margin-left:var(--space-2)"><span data-i18n="pdp.sku"></span>: <span class="mono" data-unless="used-unit">AST-A2P-256-MID</span><span class="mono" data-when="used-unit">AST-A1-U-0011</span></span>
+        </p>
+
+        <div class="stack" data-unless="used-unit">
+          <fieldset class="option-group">
+            <legend data-i18n="pdp.storage"></legend>
+            <div class="swatches">
+              <label class="swatch"><input type="radio" name="storage" value="128"><span>128 GB · $599</span></label>
+              <label class="swatch"><input type="radio" name="storage" value="256" checked><span>256 GB · $649</span></label>
+              <label class="swatch"><input type="radio" name="storage" value="512" aria-disabled="true" aria-describedby="oos-512"><span><s>512 GB</s> <span id="oos-512" class="small" data-i18n="stock.out"></span></span></label>
+            </div>
+          </fieldset>
+          <fieldset class="option-group">
+            <legend><span data-i18n="pdp.color"></span>: <span id="color-name" data-i18n="color.midnight"></span></legend>
+            <div class="swatches">
+              <label class="swatch"><input type="radio" name="color" value="midnight" checked data-color="#1F2937"><span><i class="dot" style="--dot:#1F2937"></i><span data-i18n="color.midnight"></span></span></label>
+              <label class="swatch"><input type="radio" name="color" value="graphite" aria-disabled="true" aria-describedby="oos-gr" data-color="#52525B"><span><i class="dot" style="--dot:#52525B"></i><s data-i18n="color.graphite"></s> <span id="oos-gr" class="small" data-i18n="stock.out"></span></span></label>
+              <label class="swatch"><input type="radio" name="color" value="sand" data-color="#C2B280"><span><i class="dot" style="--dot:#C2B280"></i><span data-i18n="color.sand"></span></span></label>
+            </div>
+          </fieldset>
+        </div>
+
+        <div class="panel stack-sm" data-when="used-unit">
+          <h2 style="font-size:var(--fs-title-sm);line-height:var(--lh-title-sm)" data-i18n="pdp.used.title"></h2>
+          <dl class="kv">
+            <dt data-i18n="pdp.grade"></dt><dd>A</dd>
+            <dt data-i18n="pdp.battery"></dt><dd class="num">91%</dd>
+            <dt data-i18n="pdp.repair"></dt><dd data-i18n="pdp.repair.none"></dd>
+            <dt>128 GB</dt><dd data-i18n="color.midnight"></dd>
+          </dl>
+          <p class="small muted" data-i18n="pdp.grade.legend"></p>
+        </div>
+
+        <div class="banner banner-warning" role="status" data-when="out-of-stock"><span data-icon="alert"></span><p data-i18n="pdp.oos.note"></p></div>
+
+        <div class="row" id="add-row">
+          <div class="qty" role="group" data-i18n-attr="aria-label:pdp.qty" data-unless="used-unit">
+            <button type="button" disabled data-i18n-attr="aria-label:pdp.qty.less"><span data-icon="minus"></span></button>
+            <input value="1" inputmode="numeric" data-i18n-attr="aria-label:pdp.qty" readonly>
+            <button type="button" data-i18n-attr="aria-label:pdp.qty.more"><span data-icon="plus"></span></button>
+          </div>
+          <button type="button" class="btn btn-primary btn-lg" style="flex:1" id="add-btn" data-unless="out-of-stock"><span data-icon="cart"></span><span class="btn-label" data-i18n="cart.add"></span></button>
+          <button type="button" class="btn btn-primary btn-lg" style="flex:1" disabled data-when="out-of-stock" aria-describedby="oos-reason"><span data-icon="cart"></span><span data-i18n="cart.add"></span></button>
+          <button type="button" class="icon-btn" aria-pressed="false" data-wish data-i18n-attr="aria-label:wishlist.add"><span data-icon="heart"></span></button>
+          <a class="icon-btn" data-screen="SF-06" data-i18n-attr="aria-label:compare.add"><span data-icon="compare"></span></a>
+        </div>
+        <p id="oos-reason" class="error-text" data-when="out-of-stock"><span data-icon="info" data-icon-class="icon-sm"></span><span data-i18n="cart.out"></span></p>
+
+        <dl class="kv card card-pad">
+          <dt data-icon="shield" style="display:flex;gap:6px"><span data-i18n="pdp.warranty"></span></dt><dd><span data-i18n="pdp.warranty.value"></span> <a data-screen="SF-24" class="small" data-i18n="footer.warranty"></a></dd>
+          <dt data-icon="truck" style="display:flex;gap:6px"><span data-i18n="pdp.delivery"></span></dt><dd><span data-i18n="pdp.delivery.value"></span></dd>
+        </dl>
+
+        <section aria-labelledby="spec-title">
+          <h2 id="spec-title" style="margin-bottom:var(--space-3)" data-i18n="pdp.specs"></h2>
+          <table class="spec-table">
+            <caption class="sr-only" data-i18n="pdp.specs"></caption>
+            <tbody>
+              <tr><th scope="row" data-i18n="spec.display"></th><td>6.7" OLED · 120 Hz</td></tr>
+              <tr><th scope="row" data-i18n="spec.chip"></th><td data-i18n="spec.chip.value"></td></tr>
+              <tr><th scope="row" data-i18n="spec.camera"></th><td>50 MP</td></tr>
+              <tr><th scope="row" data-i18n="spec.battery"></th><td>5,000 mAh</td></tr>
+              <tr><th scope="row" data-i18n="spec.charging"></th><td class="unknown" data-i18n="pdp.unknown"></td></tr>
+              <tr><th scope="row" data-i18n="spec.water"></th><td>IP68</td></tr>
+            </tbody>
+          </table>
+        </section>
+      </section>
+    </div>
+
+    <div class="pdp" data-when="loading" aria-busy="true">
+      <p class="sr-only" data-i18n="loading"></p>
+      <div class="skeleton" style="aspect-ratio:1;border-radius:var(--radius-xl)" aria-hidden="true"></div>
+      <div aria-hidden="true"><div class="skeleton sk-line" style="width:30%"></div><div class="skeleton sk-line" style="width:70%;height:36px;margin-top:16px"></div><div class="skeleton sk-line" style="width:40%;height:28px;margin-top:16px"></div><div class="skeleton sk-line" style="width:100%;height:48px;margin-top:32px"></div><div class="skeleton sk-line" style="width:100%;height:48px;margin-top:12px"></div></div>
+    </div>
+    <div class="state" role="alert" data-when="error" style="margin-block:var(--space-10)">
+      <div class="state-icon" data-icon="alert"></div>
+      <h1 data-i18n="error.title"></h1>
+      <p data-i18n="error.body"></p>
+      <button type="button" class="btn btn-secondary" data-set-state="default"><span data-icon="refresh"></span><span data-i18n="error.retry"></span></button>
+    </div>
+
+    <section class="section" style="padding-top:0" aria-labelledby="compat-title" data-unless="loading error">
+      <div class="section-head"><h2 id="compat-title" data-i18n="pdp.compatible"></h2></div>
+      <div class="grid grid-products" data-products="tonle-33w vela-buds-2"></div>
+    </section>
+  </div>
+
+  <div class="sticky-bar mobile-only" data-unless="loading error">
+    <div class="grow"><p class="price" style="margin:0"><span data-unless="used-unit">$649.00</span><span data-when="used-unit">$389.00</span></p><p class="estimate" data-unless="used-unit">≈ ៛2,660,900</p></div>
+    <button type="button" class="btn btn-primary" data-unless="out-of-stock" data-add-proxy><span data-icon="cart"></span><span data-i18n="cart.add"></span></button>
+    <button type="button" class="btn btn-primary" disabled data-when="out-of-stock"><span data-i18n="stock.out"></span></button>
+  </div>
+</main>
+<div data-include="sf-footer"></div>
+<div data-include="sf-bottom-nav" data-current="shop"></div>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var media = document.getElementById("pdp-media");
+    var btn = document.getElementById("add-btn");
+    function add() {
+      if (btn.getAttribute("aria-busy") === "true") return;
+      btn.setAttribute("aria-busy", "true");
+      var label = btn.querySelector(".btn-label");
+      btn.insertAdjacentHTML("afterbegin", '<span class="spinner" aria-hidden="true"></span>');
+      window.setTimeout(function () {             /* simulated setCartItem round trip */
+        btn.removeAttribute("aria-busy");
+        var sp = btn.querySelector(".spinner"); if (sp) sp.remove();
+        SMCS.flyToCart(media, document.body.dataset.state === "used-unit" ? "Aster A1" : "Aster A2 Pro");
+        SMCS.toast(SMCS.t("cart.added"), "check");
+      }, 350);
+    }
+    btn.addEventListener("click", add);
+    document.querySelectorAll("[data-add-proxy]").forEach(function (b) { b.addEventListener("click", add); });
+
+    document.querySelectorAll(".thumbs button").forEach(function (b) {
+      b.addEventListener("click", function () {
+        document.querySelectorAll(".thumbs button").forEach(function (o) { o.removeAttribute("aria-current"); });
+        b.setAttribute("aria-current", "true");
+        var dev = media.querySelector(".device");
+        if (!SMCS.reduced()) media.animate([{ opacity: 0.4 }, { opacity: 1 }], { duration: 200, easing: "cubic-bezier(0.2,0,0,1)" });
+        media.style.setProperty("--device", b.dataset.thumb);
+      });
+    });
+    document.querySelectorAll('input[name="color"]').forEach(function (r) {
+      r.addEventListener("change", function () {
+        var name = document.getElementById("color-name");
+        name.dataset.i18n = "color." + r.value;
+        name.textContent = SMCS.t(name.dataset.i18n);
+        media.style.setProperty("--device", r.dataset.color);
+        SMCS.setState(r.getAttribute("aria-disabled") === "true" ? "out-of-stock" : "default");
+      });
+    });
+    document.querySelectorAll('input[name="storage"]').forEach(function (r) {
+      r.addEventListener("change", function () {
+        SMCS.setState(r.getAttribute("aria-disabled") === "true" ? "out-of-stock" : "default");
+      });
+    });
+    document.addEventListener("smcs:state", function (e) {
+      if (e.detail === "out-of-stock") {
+        var g = document.querySelector('input[name="color"][value="graphite"]');
+        var s512 = document.querySelector('input[name="storage"][value="512"]');
+        if (!s512.checked) g.checked = true;
+        media.style.setProperty("--device", s512.checked ? "#1F2937" : "#52525B");
+      } else if (e.detail === "used-unit") {
+        media.style.setProperty("--device", "#334155");
+      }
+    });
+    if (document.body.dataset.state === "out-of-stock" || document.body.dataset.state === "used-unit") {
+      document.dispatchEvent(new CustomEvent("smcs:state", { detail: document.body.dataset.state }));
+    }
+  });
+</script>
+</body>
+</html>

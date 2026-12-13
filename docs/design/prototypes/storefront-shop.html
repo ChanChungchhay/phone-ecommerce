@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shop — SMCS prototype</title>
+<link rel="icon" href="../brand/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/proto.css">
+<script src="assets/i18n.js"></script>
+<script src="assets/proto.js"></script>
+</head>
+<body class="has-bottom-nav" data-screen-id="SF-02" data-title-key="title.shop" data-states="default loading filtered-empty error offline">
+<div data-include="sf-header" data-current="shop"></div>
+<main id="main" tabindex="-1">
+  <div class="offline-bar" role="status" data-when="offline"><span data-icon="wifi-off"></span><span data-i18n="offline"></span></div>
+  <div class="container" style="padding-block:var(--space-6) var(--space-16)">
+    <nav class="small muted" data-i18n-attr="aria-label:nav.breadcrumb" style="margin-bottom:var(--space-3)"><a href="storefront-home.html" data-i18n="nav.home"></a> / <span aria-current="page" data-i18n="shop.title"></span></nav>
+    <div class="spread" style="margin-bottom:var(--space-6)">
+      <h1 data-i18n="shop.title"></h1>
+      <p class="muted" id="result-count" role="status"><span data-unless="filtered-empty loading error" data-i18n="shop.results" data-i18n-vars='{"n":"8"}'></span><span data-when="filtered-empty" data-i18n="shop.results" data-i18n-vars='{"n":"0"}'></span></p>
+    </div>
+    <div class="shop-layout">
+      <aside class="filters" data-i18n-attr="aria-label:shop.filters">
+        <h2 class="sr-only" data-i18n="shop.filters"></h2>
+        <div class="filter-group"><h3 data-i18n="f.brand"></h3>
+          <label class="check"><input type="checkbox" checked><span>Aster</span><span class="count">3</span></label>
+          <label class="check"><input type="checkbox"><span>Lumen</span><span class="count">2</span></label>
+          <label class="check"><input type="checkbox"><span>Kiri</span><span class="count">1</span></label>
+          <label class="check"><input type="checkbox"><span>Orbit</span><span class="count">1</span></label>
+          <label class="check"><input type="checkbox"><span>Nimbus</span><span class="count">1</span></label>
+        </div>
+        <div class="filter-group"><h3 data-i18n="f.condition"></h3>
+          <label class="check"><input type="checkbox"><span data-i18n="cond.new"></span><span class="count">6</span></label>
+          <label class="check"><input type="checkbox"><span data-i18n="cond.used"></span><span class="count">2</span></label>
+        </div>
+        <div class="filter-group"><h3 data-i18n="f.storage"></h3>
+          <div class="row"><button type="button" class="chip" aria-pressed="false">64 GB</button><button type="button" class="chip" aria-pressed="true">128 GB</button><button type="button" class="chip" aria-pressed="false">256 GB</button><button type="button" class="chip" aria-pressed="false">512 GB</button></div>
+        </div>
+        <div class="filter-group"><h3 data-i18n="f.price"></h3>
+          <div class="row" style="flex-wrap:nowrap">
+            <div class="field"><label for="pmin" data-i18n="f.min"></label><input id="pmin" class="input" inputmode="decimal" value="150"></div>
+            <div class="field"><label for="pmax" data-i18n="f.max"></label><input id="pmax" class="input" inputmode="decimal" value="700"></div>
+          </div>
+        </div>
+        <div class="filter-group"><label class="check"><input type="checkbox" checked><span data-i18n="f.instock"></span></label></div>
+        <button type="button" class="btn btn-ghost btn-block" data-set-state="filtered-empty"><span data-i18n="f.demoempty"></span></button>
+      </aside>
+
+      <div>
+        <div class="toolbar">
+          <button type="button" class="btn btn-secondary hide-lg" data-open="filter-sheet"><span data-icon="sliders"></span><span data-i18n="shop.filters"></span><span class="badge badge-primary">3</span></button>
+          <div class="field" style="grid-auto-flow:column;align-items:center;gap:var(--space-2);margin-left:auto">
+            <label for="sort" data-i18n="shop.sort"></label>
+            <select id="sort" class="select" style="width:auto">
+              <option data-i18n="sort.featured"></option><option data-i18n="sort.price.asc"></option><option data-i18n="sort.price.desc"></option><option data-i18n="sort.newest"></option>
+            </select>
+          </div>
+        </div>
+        <div class="applied" data-i18n-attr="aria-label:shop.applied" role="group">
+          <button type="button" class="chip is-active"><span>Aster</span><span data-icon="x" data-icon-class="icon-sm"></span><span class="sr-only" data-i18n="f.remove"></span></button>
+          <button type="button" class="chip is-active"><span>128 GB</span><span data-icon="x" data-icon-class="icon-sm"></span><span class="sr-only" data-i18n="f.remove"></span></button>
+          <button type="button" class="chip is-active"><span data-i18n="f.instock"></span><span data-icon="x" data-icon-class="icon-sm"></span><span class="sr-only" data-i18n="f.remove"></span></button>
+          <button type="button" class="btn btn-ghost" data-set-state="default"><span data-i18n="f.clear"></span></button>
+        </div>
+
+        <div data-when="default offline">
+          <div class="grid grid-products" data-products="aster-a2-pro lumen-9 kiri-note-12 aster-a1-used nimbus-7-lite lumen-8-used orbit-fold-mini tonle-33w"></div>
+          <nav class="pagination" data-i18n-attr="aria-label:page.label">
+            <span aria-hidden="true" data-icon="chevron-left" style="opacity:.4"></span>
+            <a href="storefront-shop.html?page=1" aria-current="page">1</a><a href="storefront-shop.html?page=2">2</a><a href="storefront-shop.html?page=3">3</a>
+            <a href="storefront-shop.html?page=2" data-i18n-attr="aria-label:page.next" data-icon="chevron-right"></a>
+          </nav>
+        </div>
+        <div data-when="loading" aria-busy="true"><p class="sr-only" data-i18n="loading"></p><div class="grid grid-products" data-skeletons="8"></div></div>
+        <div class="state" data-when="filtered-empty">
+          <div class="state-icon" data-icon="search"></div>
+          <h2 data-i18n="empty.filters.title"></h2>
+          <p data-i18n="empty.filters.body"></p>
+          <button type="button" class="btn btn-primary" data-set-state="default"><span data-i18n="f.clear"></span></button>
+        </div>
+        <div class="state" role="alert" data-when="error">
+          <div class="state-icon" data-icon="alert"></div>
+          <h2 data-i18n="error.title"></h2>
+          <p data-i18n="error.body"></p>
+          <button type="button" class="btn btn-secondary" data-set-state="default"><span data-icon="refresh"></span><span data-i18n="error.retry"></span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<dialog id="filter-sheet" class="sheet" aria-labelledby="filter-sheet-title">
+  <div class="dialog-head">
+    <h2 id="filter-sheet-title" data-i18n="shop.filters"></h2>
+    <button type="button" class="icon-btn" data-close data-i18n-attr="aria-label:proto.close"><span data-icon="x"></span></button>
+  </div>
+  <div class="dialog-body">
+    <div class="filter-group"><h3 data-i18n="f.brand"></h3>
+      <label class="check"><input type="checkbox" name="sb" checked><span>Aster</span><span class="count">3</span></label>
+      <label class="check"><input type="checkbox" name="sb"><span>Lumen</span><span class="count">2</span></label>
+      <label class="check"><input type="checkbox" name="sb"><span>Kiri</span><span class="count">1</span></label>
+      <label class="check"><input type="checkbox" name="sb"><span>Orbit</span><span class="count">1</span></label>
+    </div>
+    <div class="filter-group"><h3 data-i18n="f.condition"></h3>
+      <label class="check"><input type="checkbox" name="sc"><span data-i18n="cond.new"></span><span class="count">6</span></label>
+      <label class="check"><input type="checkbox" name="sc"><span data-i18n="cond.used"></span><span class="count">2</span></label>
+    </div>
+    <div class="filter-group"><h3 data-i18n="f.storage"></h3>
+      <div class="row"><button type="button" class="chip" aria-pressed="false">64 GB</button><button type="button" class="chip" aria-pressed="true">128 GB</button><button type="button" class="chip" aria-pressed="false">256 GB</button></div>
+    </div>
+    <div class="filter-group"><label class="check"><input type="checkbox" name="ss" checked><span data-i18n="f.instock"></span></label></div>
+  </div>
+  <div class="dialog-foot" style="justify-content:space-between">
+    <button type="button" class="btn btn-ghost" id="sheet-clear"><span data-i18n="f.clear"></span></button>
+    <button type="button" class="btn btn-primary" data-close="apply" id="sheet-apply"><span id="sheet-count" data-i18n="f.show" data-i18n-vars='{"n":"8"}'></span></button>
+  </div>
+  <p class="sr-only" aria-live="polite" id="sheet-live"></p>
+</dialog>
+
+<div data-include="sf-footer"></div>
+<div data-include="sf-bottom-nav" data-current="shop"></div>
+<script>
+  /* Filter sheet: live result count (simulated arithmetic) and focus to results heading on apply. */
+  document.addEventListener("DOMContentLoaded", function () {
+    var sheet = document.getElementById("filter-sheet");
+    function count() {
+      var n = 2 + 2 * sheet.querySelectorAll('input[name="sb"]:checked').length + sheet.querySelectorAll('input[name="sc"]:checked').length;
+      var label = document.getElementById("sheet-count");
+      label.dataset.i18nVars = JSON.stringify({ n: String(n) });
+      label.textContent = SMCS.t("f.show", { n: n });
+      document.getElementById("sheet-live").textContent = SMCS.t("shop.results", { n: n });
+    }
+    sheet.addEventListener("change", count);
+    sheet.addEventListener("click", function (e) {
+      var chip = e.target.closest(".chip");
+      if (chip) chip.setAttribute("aria-pressed", chip.getAttribute("aria-pressed") === "true" ? "false" : "true");
+    });
+    document.getElementById("sheet-clear").addEventListener("click", function () {
+      sheet.querySelectorAll("input:checked").forEach(function (i) { i.checked = false; });
+      count();
+    });
+    sheet.addEventListener("close", function () {
+      if (sheet.returnValue === "apply") { var h = document.querySelector("main h1"); h.setAttribute("tabindex", "-1"); h.focus(); }
+    });
+    document.querySelectorAll(".filters .chip").forEach(function (chip) {
+      chip.addEventListener("click", function () { chip.setAttribute("aria-pressed", chip.getAttribute("aria-pressed") === "true" ? "false" : "true"); });
+    });
+  });
+</script>
+</body>
+</html>

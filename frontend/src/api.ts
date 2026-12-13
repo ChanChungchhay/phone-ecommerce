@@ -1,0 +1,100 @@
+export type User = { id: number; username: string; email: string; first_name?: string; last_name?: string; role: string; language?: string; is_staff?: boolean; phone?: string; permissions?: Record<string, boolean> };
+export type Session = { token: string; user: User };
+export type Variant = {
+  id: number; sku: string; price: string; color: string; storage: string; ram: string; available: number;
+  condition: string; currency?: string; warranty_months?: number; warranty_terms?: string; track_serial?: boolean; product?: number; name?: string;
+};
+export type Product = {
+  id: number; slug: string; name: string; title: string; title_km?: string; description?: string; description_km?: string;
+  brand: string | { name: string; slug: string }; category: string | { name: string; slug: string };
+  image?: string; image_url?: string; images?: (string | { url?: string; image_url?: string })[]; specs?: Record<string, unknown>;
+  specifications?: Record<string, unknown>; variants: Variant[]; feature?: string; compatible_products?: string[];
+  brand_slug?: string; category_slug?: string; published?: boolean; price?: string;
+};
+export type CartLine = { product: Product; variant: Variant; quantity: number; unitId?: number };
+export type Order = {
+  id: number; number: string; status: string; payment_status: string; fulfillment_status: string; payment_method?: string;
+  currency: string; total: string; subtotal?: string; shipping?: string; sales_channel?: string; channel?: string; discount?: string; fulfillment_method?: string; pickup_code?: string; receipt_number?: string; expires_at?: string;
+  created_at: string; updated_at?: string; items?: { id: number; sku: string; name?: string; variant_name?: string; product_name?: string; quantity: number; price?: string; unit_price?: string; subtotal?: string; warranty_end?: string; warranty?: { id: number; starts_at: string; ends_at: string; terms: string }[]; units?: { id: number; serial: string; status: string }[] }[];
+  payments?: { id: number; reference?: string; provider_reference?: string; status: string; method?: string; amount: string; cash_received?: string | null; change?: string | null }[];
+  returns?: { id: number; line_id: number; unit_id?: number; quantity: number; status: string; disposition: string; reason: string; reference: string }[];
+  refunds?: { id: number; return_id?: number; amount: string; reference: string; status: string }[];
+};
+export type OrderTimelineEvent = { id: string; event: string; occurred_at: string };
+export type Shift = { id: number; register: string; currency: string; opening_float: string; closing_count?: string; expected_count?: string; discrepancy?: string; opened_at: string; closed_at?: string; reviewed_at?: string; review_note?: string };
+
+const prefix = '/api/v1/';
+export const getToken = () => sessionStorage.getItem('smcs.token');
+export function setToken(token: string | null) {
+  if (token) sessionStorage.setItem('smcs.token', token);
+  else sessionStorage.removeItem('smcs.token');
+}
+
+function errorText(data: unknown): string {
+  if (typeof data === 'string') return data;
+  if (Array.isArray(data)) return data.map(errorText).join(' ');
+  if (!data || typeof data !== 'object') return '';
+  return Object.values(data).map(errorText).filter(Boolean).join(' ');
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, public data: unknown) {
+    super(errorText(data) || (status === 401 || status === 403 ? 'Access denied.' : 'The request could not be completed.'));
+  }
+}
+
+export async function api<T>(path: string, options: RequestInit & { json?: unknown } = {}): Promise<T> {
+  const { json, ...request } = options;
+  const method = (request.method ?? (json === undefined ? 'GET' : 'POST')).toUpperCase();
+  const headers = new Headers(request.headers);
+  headers.set('Accept', 'application/json');
+  if (json !== undefined) headers.set('Content-Type', 'application/json');
+  const token = getToken();
+  if (token) headers.set('Authorization', 'Token ' + token);
+  const result = await fetch(prefix + path, { ...request, method, headers, credentials: 'same-origin', body: json === undefined ? request.body : JSON.stringify(json) });
+  const data = await result.json().catch(() => undefined);
+  if (!result.ok) throw new ApiError(result.status, data);
+  return data as T;
+}
+
+export async function listAll<T>(path: string): Promise<T[]> {
+  const collected: T[] = [];
+  let next: string | undefined = path;
+  while (next) {
+    const data: T[] | { results: T[]; next?: string } = await api(next);
+    collected.push(...rows(data));
+    next = undefined;
+    if (!Array.isArray(data) && data.next) {
+      const url: URL = new URL(data.next, window.location.origin);
+      if (url.pathname.startsWith(prefix)) next = url.pathname.slice(prefix.length) + url.search;
+    }
+  }
+  return collected;
+}
+
+export function rows<T>(data: T[] | { results?: T[] } | undefined): T[] {
+  return Array.isArray(data) ? data : data?.results ?? [];
+}
+
+export const label = (value: string | { name: string } | undefined) => typeof value === 'string' ? value : value?.name ?? '';
+export const amount = (value: string | number, currency = 'USD', locale = 'en') =>
+  new Intl.NumberFormat(locale === 'km' ? 'km-KH' : 'en-US', { style: 'currency', currency, maximumFractionDigits: currency === 'KHR' ? 0 : 2 }).format(Number(value));
+export const totalOf = (items: CartLine[]) =>
+  (items.reduce((sum, item) => sum + Math.round(Number(item.variant.price) * 100) * item.quantity, 0) / 100).toFixed(2);
+export const lineKey = (item: CartLine) => item.variant.id + ':' + (item.unitId ?? 'default');
+export const statusName = (value: string | undefined) => (value || '—').replaceAll('_', ' ').toLowerCase();
+export const orderAction = (id: number, action: string, json = {}) =>
+  api<Order>('orders/' + id + '/actions/', { json: { action, ...json } });
+export const isEmployee = (user: User | null) => user && (user.is_staff || ['OWNER', 'MANAGER', 'CASHIER', 'STOCK_KEEPER', 'STOCKKEEPER'].includes(user.role?.toUpperCase()));
+export const newKey = () => crypto.randomUUID();
+
+export function productImage(product: Product): string {
+  const image = product.image_url || product.image || product.images?.[0];
+  if (typeof image === 'string' && image) return image;
+  if (typeof image === 'object' && (image.url || image.image_url)) return (image.url || image.image_url)!;
+  const productLabel = (product.name + ' ' + label(product.brand)).toLowerCase();
+  const key = /charger|cable|charging/.test(productLabel) ? 'charger' : /earbuds|airpods|buds|headphones/.test(productLabel) ? 'earbuds'
+    : /apple|iphone/.test(productLabel) ? 'iphone' : /samsung|galaxy/.test(productLabel) ? 'samsung'
+    : /honor/.test(productLabel) ? 'honor' : 'pixel';
+  return '/images/' + key + '.webp';
+}

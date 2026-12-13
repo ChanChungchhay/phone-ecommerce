@@ -1,0 +1,18 @@
+# SMCS V1 staff acceptance rehearsal
+
+Use a staging or disposable local database with synthetic data. The owner records the result and date next to each scenario after a staff member runs it. The [verification record](verification.md) lists engineering checks already performed.
+
+| Scenario | Staff | Rehearsal and expected result | Staff result |
+| --- | --- | --- | --- |
+| UAT-01 · Receiving | Stock keeper | Receive part of a purchase order, including an accepted phone with its serial and inspection photos and a rejected unit. Repeat the receipt reference. Only accepted stock becomes available and the repeat adds nothing. | Pending |
+| UAT-02 · Count approval | Stock keeper and manager | Count a serialized SKU with one missing sellable device. A different staff member reviews it. The approved count removes only the missing device from available stock. Recover the same device in a new count, then record its quarantine inspection before it becomes sellable again. | Pending |
+| UAT-03 · Checkout and pickup | Customer and cashier | Place a pickup order, verify the available quantity falls by one, and record cash collection and handover on that order using the pickup code. The receipt can be printed again under the original order number. | Pending |
+| UAT-04 · POS and cash shift | Cashier and manager | Open the till, scan a SKU, sell a phone for cash, print the receipt and close the shift. Review any difference against the counted drawer. The dashboard records one POS sale and the correct change. | Pending |
+| UAT-05 · Delivery and cash on delivery | Customer and manager | Place a delivery order, ship it and record COD collection with documentary evidence. Confirm the status in the customer timeline. Record courier remittance separately and check the reconciliation entry. | Pending |
+| UAT-06 · Payment exception | Customer and manager | In the mock environment, simulate a failed payment and retry. Repeat a verified provider event and rehearse an uncertain result. A receipt follows verification, duplicate events preserve existing totals, and an uncertain result enters review. | Pending |
+| UAT-07 · Return and refund | Manager | Receive a partial return against a completed order and record the inspection disposition. Refund the approved amount and replay its reference. The device, cash or provider refund, and audit result are each accounted for once. | Pending |
+| UAT-08 · Reporting and permissions | Owner and cashier | Run sales reporting for the Cambodia business date and compare online, POS, collected cash and refunded totals against the test sales. Export the report as owner. Confirm the cashier can finish their POS work while cost and owner reports are restricted. | Pending |
+| UAT-09 · Customer access | Customer | Use keyboard navigation and a screen reader through discovery, sign-in, checkout, address editing, and an order timeline. Review the Khmer and English copy and both themes. Check a narrow mobile viewport and a desktop viewport. | Pending |
+| UAT-10 · Shift handoff | Manager and owner | Use the operations snapshot to find outstanding payment, notification and cash reviews. Simulate a connectivity outage with synthetic data and resume service. Follow the existing order and receipt references to confirm the final outcome. | Pending |
+
+For each scenario record the staff member, business date in Asia/Phnom_Penh, observed outcome and issue reference. Keep any test screenshots and receipts synthetic. The owner records acceptance after reviewing outstanding issues and completing the business policy and provider decisions in the [release gates](verification.md).

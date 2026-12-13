@@ -1,0 +1,153 @@
+# SMCS HTTP API conventions
+
+**Phase:** 01 — Architecture
+**Status:** Proposed. The contract is [openapi.yaml](openapi.yaml) (OpenAPI 3.1). From Phase 03 on, the backend generates its schema with drf-spectacular and a contract test compares the generated schema with this design (see [test-plan.md](../architecture/test-plan.md)). Differences are reviewed, not silently accepted.
+
+## Base path and versioning
+
+- All endpoints are under `/api/v1`. The storefront, POS and admin apps are served from the same origin as the API.
+- Additive changes (new endpoints, new optional fields, new enum values documented as "clients must tolerate unknown values") stay in v1.
+- Breaking changes (removed or renamed fields, changed meaning, new required input) go to `/api/v2`. The old version is marked with `Deprecation` and `Sunset` response headers at least 90 days before removal, and the change is recorded in an ADR.
+- The OpenAPI `info.version` follows semantic versioning of the contract itself.
+
+## Authentication and CSRF
+
+| Item | Rule |
+| --- | --- |
+| Session | Django session cookie `smcs_session`: `HttpOnly`, `Secure` (outside local development), `SameSite=Lax`, path `/`. Rotated on login and privilege change (ADR-0003). |
+| CSRF | `GET /api/v1/auth/csrf` sets the `csrftoken` cookie. Every unsafe request (`POST`, `PUT`, `PATCH`, `DELETE`) sends it back in the `X-CSRFToken` header. Missing or wrong token → `403 CSRF_FAILED`. |
+| Staff vs customer | One login endpoint; the session carries the account type. Staff endpoints (`/admin/*`, `/pos/*`) require a staff account plus the permission named in each operation's `x-permission`. |
+| Session lifetime | Staff 12 h absolute, 30 min idle; customers 14 days. Expired session → `401 UNAUTHENTICATED`. |
+| Rate limits | Login, registration, password reset, checkout, payment-attempt creation and pickup lookup are rate limited per IP and per account. Exceeded → `429 RATE_LIMITED` with `Retry-After`. |
+| Webhooks | `/webhooks/payments/{provider}` has no session and no CSRF; each provider adapter authenticates the request (signature, shared secret or IP allow-list as the provider documents). |
+| CORS | None in production (same origin). Development uses the Vite proxy. |
+
+## Request and response format
+
+- JSON only (`application/json; charset=utf-8`), field names in `snake_case`.
+- Timestamps: RFC 3339 in UTC with `Z` (`2026-12-13T08:15:00.000000Z`). Business dates (`business_date`, report periods): `YYYY-MM-DD` in `Asia/Phnom_Penh`.
+- Language: `Accept-Language: en` or `km` selects localized display fields in public DTOs; admin DTOs return both (`name_en`, `name_km`). Missing Khmer text falls back to English and is flagged with `"fallback": true` where it matters.
+- Identifiers: customer-visible resources use opaque `ref` values (UUID) and human `number`s; staff-only resources may use numeric `id`s. Sequential IDs of orders, payments and customers are never exposed to customers.
+- Optimistic concurrency: mutable admin resources return `version`; `PATCH` must send it back; mismatch → `409 CONFLICT`.
+- Unknown fields in requests are rejected (`422 VALIDATION_FAILED`), so typos are not silently ignored.
+
+## Money
+
+```json
+{"amount": "649.00", "currency": "USD"}
+```
+
+- `amount` is a decimal **string**, never a JSON number. USD has exactly 2 decimals; KHR has 0 decimals (`"2600000"`).
+- Every money object carries its currency. An order has one currency; totals are never summed across currencies.
+- Converted display values (for example a KHR estimate of a USD price) are labeled `estimate` and carry the exchange rate `ref` and `effective_from`.
+- Clients never send prices, totals or discounts as authoritative values; they send product IDs, quantities and the `quote_hash` they saw. The server prices every order.
+
+## Pagination, filtering and sorting
+
+| List type | Style | Parameters | Response |
+| --- | --- | --- | --- |
+| Storefront catalog (shareable URLs, result counts) | Page number | `page` (≥ 1), `page_size` (default 24, max 60) | `{results, count, page, page_size}` |
+| Staff and history lists (orders, movements, audit, notifications) | Cursor | `cursor`, `page_size` (default 25, max 100) | `{results, next_cursor, previous_cursor}` |
+
+- Filters are plain query parameters named after the field (`status=PAID`, `brand=apple`, `placed_from=2026-12-01`). Multi-value filters repeat the parameter (`brand=apple&brand=samsung`).
+- Range filters use `_min`/`_max` (`price_min`, `battery_mah_min`) or `_from`/`_to` for dates.
+- Sorting uses `ordering` with an allow-list per endpoint (`ordering=-placed_at`). Unknown sort keys → `422`.
+- Facet counts for the catalog come from `GET /catalog/facets` with the same filters.
+
+## Public and staff projections
+
+The same resource can have several DTOs. Fields a caller may not see are **omitted**, not returned as null.
+
+| Data | Public / customer | Staff | Gate |
+| --- | --- | --- | --- |
+| Prices, availability label (`in_stock`, `low_stock`, `out_of_stock`) | yes | yes | — |
+| Exact available quantity | no | yes | `orders.view` or `inventory.count` |
+| Cost, average cost, gross profit, supplier | no | yes | `catalog.view_cost`, `reports.profit` |
+| Device identifiers | last 4 digits, only on the customer's own receipt and warranty | full value | `devices.view_identifier` |
+| Customer contact and address | own only | yes | `customers.view` (audited) |
+| Staff notes, repair notes | no | yes | staff |
+| Payment provider payloads | no | redacted | `payments.exception_resolve` |
+
+## Idempotency
+
+Unsafe operations that create money, stock or document effects require an `Idempotency-Key` header. They are marked in the OpenAPI file with `x-idempotency-scope`; the scopes and retention are listed in [transactions.md §3](../architecture/transactions.md#3-idempotency).
+
+| Rule | Detail |
+| --- | --- |
+| Key format | 16–80 characters from `[A-Za-z0-9_-]`; clients use a UUIDv4 generated once per user intent (for example when the checkout page loads or the POS sale screen starts), reused for retries of that intent. |
+| Scope | (operation scope, principal, key). The same key used by two different users does not collide. |
+| Same key, same request | Original 2xx result replayed with header `Idempotent-Replayed: true`. |
+| Same key, different request | `409 IDEMPOTENCY_KEY_REUSED`. |
+| Concurrent duplicate | The second request waits for the first and then replays its result. |
+| Business rejection (`OUT_OF_STOCK`, `PRICE_CHANGED`, validation) | Not stored. The client may retry with the same key and body, or change the body and use a new key. |
+| Missing key | `400 IDEMPOTENCY_KEY_REQUIRED`. |
+
+Payment provider callbacks are deduplicated by the provider event key instead of a header.
+
+## Errors
+
+Errors use RFC 9457 problem details with a stable machine `code`:
+
+```json
+{
+  "type": "https://smcs.invalid/problems/out-of-stock",
+  "title": "Not enough stock",
+  "status": 409,
+  "code": "OUT_OF_STOCK",
+  "detail": "One or more items are no longer available in the requested quantity.",
+  "request_id": "6f1c2a9e4b7d4c0e9a1f3b5d7c9e1a2b",
+  "errors": [{"field": "lines[0].quantity", "code": "OUT_OF_STOCK", "message": "Only 0 available", "meta": {"variant_ref": "…"}}]
+}
+```
+
+- Content type `application/problem+json`. `title` and `detail` are localized per `Accept-Language`; clients branch on `code`, never on text.
+- `request_id` matches the `X-Request-ID` response header and server logs. Stack traces, SQL, secrets and provider payloads never appear in errors.
+
+| Code | HTTP | Meaning | Client action |
+| --- | --- | --- | --- |
+| `BAD_REQUEST` | 400 | Malformed JSON or parameters | Fix the request |
+| `IDEMPOTENCY_KEY_REQUIRED` | 400 | Missing `Idempotency-Key` | Add a key |
+| `UNAUTHENTICATED` | 401 | No valid session | Sign in |
+| `FORBIDDEN` | 403 | Signed in but not permitted | Hide the action |
+| `CSRF_FAILED` | 403 | Missing or invalid CSRF token | Fetch `/auth/csrf` and retry |
+| `APPROVAL_REQUIRED` | 403 | Action exceeds the actor's limit (discount, refund) | Ask an approver |
+| `NOT_FOUND` | 404 | Does not exist or not visible to the caller | — |
+| `CONFLICT` | 409 | Stale `version` or concurrent change | Reload and retry |
+| `INVALID_TRANSITION` | 409 | Command not allowed in the current state; body has `current_state`, `allowed_actions` | Refresh the screen |
+| `OUT_OF_STOCK` | 409 | Not enough available stock; body lists lines | Adjust the cart |
+| `UNIT_UNAVAILABLE` | 409 | Scanned unit is not sellable or not the allocated unit | Scan another unit |
+| `PRICE_CHANGED` | 409 | Quote no longer matches; body has the new quote | Show new totals, ask to confirm |
+| `PAYMENT_PENDING` | 409 | A payment is in progress or uncertain; action must wait | Poll payment status |
+| `IDEMPOTENCY_KEY_REUSED` | 409 | Key reused with a different request | Use a new key |
+| `IDENTIFIER_CONFLICT` | 409 | Device identifier already exists (masked in body) | Check the device |
+| `IDENTIFIER_MISMATCH` | 409 | Scanned identifier does not match the sold or allocated unit | Check the device |
+| `SHIFT_NOT_OPEN` | 409 | POS action needs an open shift owned by the actor | Open a shift |
+| `VALIDATION_FAILED` | 422 | Field errors in `errors[]` | Fix fields |
+| `INSUFFICIENT_TENDER` | 422 | Cash tendered is less than the amount due | Collect more cash |
+| `COD_NOT_AVAILABLE` | 422 | COD not allowed for the zone or amount | Choose another method |
+| `POLICY_WINDOW_CLOSED` | 422 | Return or cancellation window has passed | Contact the store |
+| `RATE_LIMITED` | 429 | Too many requests | Wait `Retry-After` |
+| `PROVIDER_UNAVAILABLE` | 503 | Payment provider not reachable; nothing was charged by this call | Retry later or choose another method |
+| `INTERNAL_ERROR` | 500 | Unexpected error | Retry later; report `request_id` |
+
+## Payment status polling
+
+`GET /payment-attempts/{attempt_ref}` is safe to poll. Responses include `Retry-After` (seconds) as a hint: 2–3 s while pending, longer once the attempt is final. A frontend redirect, a screenshot or a "return URL" from the provider never marks a payment as paid; only the server-side verification in [state-machines.md §5](../architecture/state-machines.md#5-payment-attempt) does.
+
+## Webhooks (inbound)
+
+| Item | Rule |
+| --- | --- |
+| Endpoint | `POST /api/v1/webhooks/payments/{provider}`, provider ∈ registered adapters |
+| Body | Raw body kept for signature verification before parsing |
+| Response | `200` with a minimal body for accepted, duplicate or stale events; `401` for failed authentication (or the status the provider documents) |
+| Effect | Recorded first; state changes only after an independent status query ([sequences.md S3](../architecture/sequences.md#s3-successful-khqr-payment)) |
+| Size and rate | Body ≤ 64 KiB; per-provider rate limit |
+
+## Development-only endpoints
+
+`/api/v1/dev/*` (mock gateway controls) exist only when `SMCS_ENV` is `development` or `test` and the `mock_gateway` feature flag is enabled. In any other environment they are not routed (404) and the mock adapter cannot be selected (startup check).
+
+## Generated client
+
+The frontend packages use a TypeScript client generated from the OpenAPI document (`frontend/packages/api-client`). Generated code is not edited by hand; regenerating it is part of the contract-change checklist.

@@ -1,0 +1,40 @@
+import type { User } from './api';
+
+/** True when the signed-in staff member may use a permission. Owners may use every permission. */
+export function has(user: User | null, permission: string, defaultRoles: string[] = []) {
+  return !!user && (user.role.toUpperCase() === 'OWNER' || user.permissions?.[permission] === true ||
+    (user.permissions?.[permission] === undefined && defaultRoles.includes(user.role.toUpperCase())));
+}
+
+export type AdminGroup = 'overview' | 'sales' | 'stock' | 'system';
+export type AdminSection = { value: string; en: string; km: string; group: AdminGroup };
+
+/** The admin sections this staff member may open, in sidebar order. The quick search uses the same list. */
+export function adminSections(user: User | null): AdminSection[] {
+  const reports = has(user, 'view_reports') && has(user, 'see_cost');
+  const orders = has(user, 'view_orders') || has(user, 'fulfill_orders');
+  const stock = has(user, 'read_inventory');
+  const sections: (AdminSection & { visible: boolean })[] = [
+    { value: 'overview', en: 'Dashboard', km: 'ផ្ទាំងសង្ខេប', group: 'overview', visible: reports || orders || stock },
+    { value: 'orders', en: 'Orders', km: 'ការបញ្ជាទិញ', group: 'sales', visible: orders },
+    { value: 'payments', en: 'Payments', km: 'ការទូទាត់', group: 'sales', visible: has(user, 'manage_payments') },
+    { value: 'shifts', en: 'Cash shifts', km: 'វេនសាច់ប្រាក់', group: 'sales', visible: has(user, 'manage_payments') },
+    { value: 'reports', en: 'Reports', km: 'របាយការណ៍', group: 'sales', visible: reports },
+    { value: 'inventory', en: 'Inventory', km: 'ស្តុក', group: 'stock', visible: stock },
+    { value: 'catalog', en: 'Catalog', km: 'កាតាឡុក', group: 'stock', visible: has(user, 'manage_catalog') },
+    { value: 'purchases', en: 'Purchasing', km: 'ការទិញចូល', group: 'stock', visible: has(user, 'receive_purchase') },
+    { value: 'notifications', en: 'Notifications', km: 'ការជូនដំណឹង', group: 'system', visible: has(user, 'manage_notifications') },
+    { value: 'audit', en: 'Audit', km: 'សវនកម្ម', group: 'system', visible: has(user, 'read_audit') },
+    { value: 'staff', en: 'Staff', km: 'បុគ្គលិក', group: 'system', visible: has(user, 'manage_roles') },
+  ];
+  return sections.filter((section) => section.visible).map(({ visible: _visible, ...section }) => section);
+}
+
+/** Status words grouped by what they mean for the reader. The chip always shows the word too. */
+export function statusTone(value: string | undefined): 'good' | 'wait' | 'bad' | 'info' {
+  if (!value) return 'info';
+  if (['COMPLETED', 'PAID', 'FULFILLED', 'SUCCESS', 'ACCEPTED', 'PAYMENT_VERIFIED'].includes(value)) return 'good';
+  if (['CANCELLED', 'FAILED', 'EXPIRED', 'REJECTED', 'RETURNED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'TIMEOUT'].includes(value)) return 'bad';
+  if (['PENDING', 'UNPAID', 'REVIEW', 'UNFULFILLED', 'RETRY'].includes(value)) return 'wait';
+  return 'info';
+}

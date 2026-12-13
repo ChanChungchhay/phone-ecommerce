@@ -1,0 +1,162 @@
+name: smcs-staging
+
+x-log-options: &log-options
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+x-django: &django
+  image: ${SMCS_BACKEND_IMAGE:?Set the immutable SMCS_BACKEND_IMAGE reference}
+  entrypoint: [ /usr/local/bin/smcs-staging-entrypoint ]
+  environment:
+    DJANGO_DEBUG: '0'
+    DJANGO_ALLOWED_HOSTS: ${SMCS_HOST:?Set the isolated staging hostname}
+    DJANGO_CSRF_TRUSTED_ORIGINS: https://${SMCS_HOST}
+    DJANGO_SECURE_SSL_REDIRECT: '1'
+    DJANGO_TRUST_HTTPS_PROXY: '1'
+    DJANGO_TRUST_CLIENT_PROXY: '1'
+    STOREFRONT_ORIGIN: https://${SMCS_HOST}
+    DB_ENGINE: mysql
+    DB_HOST: db
+    DB_PORT: '3306'
+    DB_NAME: ${DB_NAME:-smcs_staging}
+    DB_USER: ${DB_USER:-smcs_app}
+    SMCS_ENABLE_MOCK_PAYMENTS: '0'
+    DJANGO_EMAIL_BACKEND: django.core.mail.backends.dummy.EmailBackend
+    SMCS_EMAIL_NOTIFICATIONS_ENABLED: '0'
+    SMCS_TELEGRAM_NOTIFICATIONS_ENABLED: '0'
+    SMCS_KHQR_HOLD_MINUTES: ${SMCS_KHQR_HOLD_MINUTES:-15}
+    SMCS_ORDER_HOLD_HOURS: ${SMCS_ORDER_HOLD_HOURS:-48}
+    SMCS_DELIVERY_FEE_USD: ${SMCS_DELIVERY_FEE_USD:-0.00}
+    SMCS_DELIVERY_FEE_KHR: ${SMCS_DELIVERY_FEE_KHR:-0}
+    SMCS_POS_DISCOUNT_RATE: ${SMCS_POS_DISCOUNT_RATE:-0.10}
+  secrets: [ django_secret_key, mysql_app_password ]
+  networks: [ data ]
+  read_only: true
+  tmpfs: [ /tmp ]
+  cap_drop: [ ALL ]
+  security_opt: [ 'no-new-privileges:true' ]
+  logging: *log-options
+  depends_on:
+    db:
+      condition: service_healthy
+
+services:
+  db:
+    image: ${SMCS_MYSQL_IMAGE:?Set an immutable MySQL 8.4 image reference}
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-smcs_staging}
+      MYSQL_USER: ${DB_USER:-smcs_app}
+      MYSQL_PASSWORD_FILE: /run/secrets/mysql_app_password
+      MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+    secrets: [ mysql_app_password, mysql_root_password ]
+    networks: [ data ]
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'MYSQL_PWD="$$(cat /run/secrets/mysql_app_password)" mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" --execute="SELECT 1" >/dev/null 2>&1'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+    logging: *log-options
+
+  migrate:
+    <<: *django
+    profiles: [ ops ]
+    volumes:
+      - django_static:/app/staticfiles
+    command:
+      - sh
+      - -ec
+      - python manage.py check --deploy --fail-level ERROR && python manage.py migrate --noinput && python manage.py collectstatic --noinput && python manage.py smcs_ops_status --strict
+
+  backend:
+    <<: *django
+    networks: [ app, data ]
+    volumes:
+      - django_media:/app/media
+    command:
+      - sh
+      - -ec
+      - python manage.py migrate --check && exec gunicorn --bind 0.0.0.0:8000 --workers 2 --access-logfile - --access-logformat '%(h)s %(m)s %(U)s %(s)s %(L)s' smcs.wsgi:application
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import json,os,urllib.request;
+          req=urllib.request.Request('http://127.0.0.1:8000/health/',
+          headers={'Host':os.environ['DJANGO_ALLOWED_HOSTS'],'X-Forwarded-Proto':'https'});
+          assert json.load(urllib.request.urlopen(req,timeout=3))['status']=='ok'
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+    stop_grace_period: 45s
+
+  web:
+    image: ${SMCS_WEB_IMAGE:?Set the immutable SMCS_WEB_IMAGE reference}
+    environment:
+      SMCS_HOST: ${SMCS_HOST}
+      NGINX_ENVSUBST_FILTER: '^SMCS_HOST$'
+    ports: [ '80:8080', '443:8443' ]
+    secrets:
+      - staging_tls_certificate
+      - staging_tls_key
+    volumes:
+      - ./deploy/nginx.staging.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - django_static:/srv/static:ro
+      - django_media:/srv/media:ro
+    networks: [ ingress, app ]
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [ CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:8081/ready/' ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    security_opt: [ 'no-new-privileges:true' ]
+    restart: unless-stopped
+    logging: *log-options
+
+  expire-reservations:
+    <<: *django
+    profiles: [ jobs ]
+    command: [ python, manage.py, expire_smcs_orders, --limit, '500' ]
+
+  deliver-notifications:
+    <<: *django
+    profiles: [ jobs ]
+    command: [ python, manage.py, deliver_smcs_notifications, --limit, '50' ]
+
+networks:
+  ingress: {}
+  app:
+    internal: true
+  data:
+    internal: true
+
+volumes:
+  mysql_data:
+  django_static:
+  django_media:
+
+secrets:
+  django_secret_key:
+    file: ${SMCS_DJANGO_KEY_FILE:?Set the Django key file path}
+  mysql_app_password:
+    file: ${SMCS_MYSQL_APP_SECRET_FILE:?Set the database app password file path}
+  mysql_root_password:
+    file: ${SMCS_MYSQL_ROOT_SECRET_FILE:?Set the database root password file path}
+  staging_tls_certificate:
+    file: ${SMCS_TLS_CERT_FILE:?Set the TLS full chain file path}
+  staging_tls_key:
+    file: ${SMCS_TLS_KEY_FILE:?Set the TLS private key file path}

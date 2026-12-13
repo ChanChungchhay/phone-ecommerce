@@ -1,0 +1,13 @@
+.git
+.runtime
+.venv
+**/__pycache__
+**/*.sqlite3
+backend/media
+backend/staticfiles
+frontend/node_modules
+frontend/dist
+.env
+.env.*
+*.docx
+SMCS_Master_Development_Prompts.md

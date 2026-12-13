@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>POS — SMCS prototype</title>
+<link rel="icon" href="../brand/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/proto.css">
+<script src="assets/i18n.js"></script>
+<script src="assets/proto.js"></script>
+</head>
+<body data-screen-id="POS-02" data-title-key="title.pos" data-states="default empty receipt offline">
+<div class="pos">
+  <div data-include="pos-top" data-current="sell"></div>
+  <main id="main" tabindex="-1">
+    <div class="banner banner-danger" role="alert" data-when="offline" style="margin:var(--space-4) var(--space-4) 0;border-radius:var(--radius-lg)"><span data-icon="wifi-off"></span><p><strong data-i18n="pos.offline"></strong></p></div>
+
+    <div class="pos-main" data-unless="receipt">
+      <section class="stack" aria-labelledby="sell-title">
+        <h1 id="sell-title" class="sr-only" data-i18n="pos.tab.sell"></h1>
+        <div class="field">
+          <label for="scan" data-i18n="pos.scan.label"></label>
+          <div class="scan-field"><span data-icon="scan"></span><input id="scan" class="input" autocomplete="off" autofocus aria-describedby="scan-hint scan-msg" enterkeyhint="go"></div>
+          <p id="scan-hint" class="hint"><span data-i18n="pos.scan.hint"></span> <kbd>/</kbd> <span data-i18n="pos.kbd.focus"></span> · <kbd>F2</kbd> <span data-i18n="pos.paycash"></span></p>
+          <p id="scan-msg" class="error-text" role="alert" hidden></p>
+        </div>
+        <h2 class="small muted" data-i18n="pos.results"></h2>
+        <div class="pos-results">
+          <button type="button" class="pos-item" data-open="unit-dialog"><strong>Aster A2 Pro · 256 GB</strong><span class="small muted"><span data-i18n="color.midnight"></span> · <span data-i18n="pos.serialized"></span></span><span class="price">$649.00</span><span class="badge badge-success" style="justify-self:start"><span data-i18n="pos.sellable" data-i18n-vars='{"n":"3"}'></span></span></button>
+          <button type="button" class="pos-item" data-open="unit-dialog"><strong>Aster A1 · 128 GB</strong><span class="small muted" data-i18n="grade.a"></span><span class="price">$389.00</span><span class="badge badge-success" style="justify-self:start"><span data-i18n="pos.sellable" data-i18n-vars='{"n":"1"}'></span></span></button>
+          <button type="button" class="pos-item" id="add-buds"><strong>Vela Buds 2</strong><span class="small muted">USB-C · Bluetooth 5.3</span><span class="price">$39.00</span><span class="badge badge-success" style="justify-self:start"><span data-i18n="pos.sellable" data-i18n-vars='{"n":"14"}'></span></span></button>
+          <button type="button" class="pos-item" disabled aria-describedby="fold-why"><strong>Orbit Fold Mini</strong><span class="small muted">512 GB</span><span class="price">$1,199.00</span><span id="fold-why" class="badge badge-danger" style="justify-self:start"><span data-i18n="stock.out"></span></span></button>
+        </div>
+      </section>
+
+      <section class="pos-cart" aria-labelledby="cart-title">
+        <div class="spread" style="padding:var(--space-4)">
+          <h2 id="cart-title" data-i18n="pos.cart"></h2>
+          <a class="btn btn-ghost" data-screen="AD-22" style="min-height:40px"><span data-icon="user"></span><span data-i18n="pos.customer"></span></a>
+        </div>
+        <ul class="lines" id="lines" style="list-style:none;margin:0" data-unless="empty">
+          <li class="pos-line"><div><strong>Aster A1 · 128 GB</strong><p class="small muted"><span data-i18n="grade.a"></span> · IMEI <span class="mono">••••0011</span></p></div><div style="text-align:right"><span class="num">$389.00</span><br><button type="button" class="btn btn-ghost small" style="min-height:40px"><span data-icon="trash" data-icon-class="icon-sm"></span><span data-i18n="cart.remove"></span></button></div></li>
+          <li class="pos-line"><div><strong>Vela Buds 2</strong><p class="small muted">×1</p></div><div style="text-align:right"><span class="num">$39.00</span><br><button type="button" class="btn btn-ghost small" style="min-height:40px"><span data-icon="trash" data-icon-class="icon-sm"></span><span data-i18n="cart.remove"></span></button></div></li>
+        </ul>
+        <div class="state" data-when="empty" style="margin:var(--space-4);border-style:dashed"><div class="state-icon" data-icon="scan"></div><p data-i18n="pos.cart.empty"></p></div>
+        <div class="pos-pay">
+          <div class="totals">
+            <div><span data-i18n="co.subtotal"></span><span id="t-sub">$428.00</span></div>
+            <div><button type="button" class="btn btn-ghost small" style="min-height:32px;padding:0" data-open="discount-dialog"><span data-icon="tag" data-icon-class="icon-sm"></span><span data-i18n="pos.discount"></span></button><span>$0.00</span></div>
+            <div class="grand"><span data-i18n="co.total"></span><span id="t-total">$428.00</span></div>
+          </div>
+          <div class="row" style="flex-wrap:nowrap">
+            <button type="button" class="btn btn-primary btn-pos" style="flex:1" data-open="cash-dialog" data-unless="empty offline"><span data-icon="cash"></span><span data-i18n="pos.paycash"></span></button>
+            <button type="button" class="btn btn-primary btn-pos" style="flex:1" disabled data-when="empty offline"><span data-icon="cash"></span><span data-i18n="pos.paycash"></span></button>
+            <a class="btn btn-secondary btn-pos" style="flex:1" data-screen="POS-05" data-unless="empty offline"><span data-icon="qr"></span><span data-i18n="pos.paykhqr"></span></a>
+          </div>
+          <button type="button" class="btn btn-ghost" data-set-state="empty"><span data-icon="x"></span><span data-i18n="pos.hold"></span></button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Receipt (POS-07) -->
+    <section class="pos-main" data-when="receipt" aria-labelledby="done-title" style="grid-template-columns:1fr">
+      <div class="stack" style="text-align:center;justify-items:center;display:grid">
+        <svg class="check-draw" width="56" height="56" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--success)"><circle cx="12" cy="12" r="11" fill="var(--success-soft)"/><path d="m7 12.5 3.2 3.2L17 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <h1 id="done-title" tabindex="-1" data-i18n="pos.done"></h1>
+        <p class="muted"><span data-i18n="pos.cash.change"></span>: <strong class="num">$22.00</strong></p>
+        <div class="receipt" role="document" aria-labelledby="rc-title">
+          <p id="rc-title" style="text-align:center;font-weight:700">SMCS Demo Store</p>
+          <p style="text-align:center">Street 271, Phnom Penh · 012 000 000</p>
+          <p style="text-align:center;color:#B45309">*** <span data-i18n="pos.receipt.sim"></span> ***</p>
+          <hr>
+          <p>Receipt R-2026-000457<br>Order SO-2026-000457 · POS<br>13 Dec 2026 11:05 · Register 1 · Sokha</p>
+          <hr>
+          <p>Aster A1 128 GB (Used A)<br>IMEI ••••0011 <span style="float:right">389.00</span></p>
+          <p>Vela Buds 2 ×1 <span style="float:right">39.00</span></p>
+          <hr>
+          <p>TOTAL USD <span style="float:right;font-weight:700">428.00</span><br>Cash <span style="float:right">450.00</span><br>Change <span style="float:right">22.00</span></p>
+          <hr>
+          <p>Warranty: Aster A1 — 3 months (demo term)<br>Returns: see draft policy</p>
+        </div>
+        <div class="row no-print" style="justify-content:center">
+          <button type="button" class="btn btn-secondary btn-pos" onclick="window.print()"><span data-icon="printer"></span><span data-i18n="pos.print"></span></button>
+          <button type="button" class="btn btn-secondary btn-pos" id="reprint"><span data-icon="refresh"></span><span data-i18n="pos.reprint"></span></button>
+          <button type="button" class="btn btn-primary btn-pos" id="new-sale"><span data-icon="plus"></span><span data-i18n="pos.newsale"></span></button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- POS-03 unit scan -->
+<dialog id="unit-dialog" aria-labelledby="unit-title" aria-describedby="unit-body">
+  <div class="dialog-head"><h2 id="unit-title" data-i18n="pos.unit.title"></h2><button type="button" class="icon-btn" data-close data-i18n-attr="aria-label:proto.close"><span data-icon="x"></span></button></div>
+  <div class="dialog-body stack">
+    <p id="unit-body" class="muted" data-i18n="pos.unit.body"></p>
+    <div class="field"><label for="unit-scan">IMEI</label><div class="scan-field"><span data-icon="scan"></span><input id="unit-scan" class="input" inputmode="numeric" autocomplete="off" autofocus aria-describedby="unit-msg"></div></div>
+    <p id="unit-msg" role="status" hidden></p>
+    <fieldset class="option-group"><legend class="small muted" data-i18n="pos.unit.or"></legend>
+      <div class="choice-group">
+        <label class="choice"><input type="radio" name="unit"><span><span class="title mono">••••0011</span><span class="small muted"><span data-i18n="grade.a"></span> · <span data-i18n="card.battery" data-i18n-vars='{"v":"91%"}'></span></span></span></label>
+        <label class="choice"><input type="radio" name="unit"><span><span class="title mono">••••0029</span><span class="small muted"><span data-i18n="cond.new"></span> · <span data-i18n="color.midnight"></span></span></span></label>
+        <label class="choice"><input type="radio" name="unit" disabled aria-describedby="u118"><span><span class="title mono">••••0118</span><span id="u118" class="small" style="color:var(--warning)" data-i18n="pos.unit.reservedshort"></span></span></label>
+      </div>
+    </fieldset>
+  </div>
+  <div class="dialog-foot"><button type="button" class="btn btn-secondary" data-close><span data-i18n="st.cancel"></span></button><button type="button" class="btn btn-primary" id="unit-add" disabled><span data-i18n="pos.unit.add"></span></button></div>
+</dialog>
+
+<!-- POS-04 cash payment -->
+<dialog id="cash-dialog" aria-labelledby="cash-title">
+  <div class="dialog-head"><h2 id="cash-title" data-i18n="pos.cash.title"></h2><button type="button" class="icon-btn" data-close data-i18n-attr="aria-label:proto.close"><span data-icon="x"></span></button></div>
+  <div class="dialog-body stack">
+    <div class="spread"><span data-i18n="pos.cash.due"></span><strong class="num" style="font-size:var(--fs-title);line-height:var(--lh-title)">$428.00</strong></div>
+    <div class="field"><label for="tendered" data-i18n="pos.cash.tendered"></label><input id="tendered" class="input num" inputmode="decimal" autocomplete="off" style="min-height:56px;font-size:var(--fs-title-sm)" aria-describedby="tender-msg"></div>
+    <div class="tender" role="group" data-i18n-attr="aria-label:pos.cash.quick">
+      <button type="button" class="btn btn-secondary btn-pos" data-tender="428.00"><span data-i18n="pos.cash.exact"></span></button>
+      <button type="button" class="btn btn-secondary btn-pos" data-tender="430.00">$430</button>
+      <button type="button" class="btn btn-secondary btn-pos" data-tender="450.00">$450</button>
+      <button type="button" class="btn btn-secondary btn-pos" data-tender="500.00">$500</button>
+      <button type="button" class="btn btn-secondary btn-pos" data-tender="400.00">$400</button>
+      <button type="button" class="btn btn-secondary btn-pos" data-tender="" data-i18n-attr="aria-label:pos.cash.clear"><span aria-hidden="true">C</span></button>
+    </div>
+    <p id="tender-msg" role="status" class="spread panel"><span data-i18n="pos.cash.change"></span><strong class="num" id="change">—</strong></p>
+  </div>
+  <div class="dialog-foot"><button type="button" class="btn btn-secondary btn-pos" data-close><span data-i18n="st.cancel"></span></button><button type="button" class="btn btn-primary btn-pos" id="complete" disabled><span data-i18n="pos.cash.complete"></span></button></div>
+</dialog>
+
+<!-- POS-11 discount approval -->
+<dialog id="discount-dialog" aria-labelledby="disc-title">
+  <div class="dialog-head"><h2 id="disc-title" data-i18n="pos.disc.title"></h2><button type="button" class="icon-btn" data-close data-i18n-attr="aria-label:proto.close"><span data-icon="x"></span></button></div>
+  <div class="dialog-body stack">
+    <div class="field"><label for="disc-amt" data-i18n="pos.disc.amount"></label><input id="disc-amt" class="input num" inputmode="decimal" value="40.00"></div>
+    <div class="field"><label for="disc-reason" data-i18n="ad.reason"></label><input id="disc-reason" class="input" value="Display unit"></div>
+    <div class="banner banner-warning"><span data-icon="lock"></span><p data-i18n="pos.disc.over"></p></div>
+    <div class="field"><label for="appr-user" data-i18n="pos.disc.approver"></label><input id="appr-user" class="input" autocomplete="username" placeholder="manager@example.invalid"></div>
+    <div class="field"><label for="appr-pass" data-i18n="st.password"></label><input id="appr-pass" class="input" type="password" autocomplete="current-password"></div>
+    <p class="hint" data-i18n="pos.disc.gap"></p>
+  </div>
+  <div class="dialog-foot"><button type="button" class="btn btn-secondary" data-close><span data-i18n="st.cancel"></span></button><button type="button" class="btn btn-primary" disabled><span data-i18n="pos.disc.approve"></span></button></div>
+</dialog>
+
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    var scan = document.getElementById("scan"), msg = document.getElementById("scan-msg");
+    function say(text, kind) {
+      msg.hidden = !text;
+      msg.className = kind === "ok" ? "hint" : "error-text";
+      msg.style.color = kind === "ok" ? "var(--success)" : "";
+      msg.textContent = text || "";
+    }
+    function addLine(html) {
+      var li = document.createElement("li");
+      li.className = "pos-line" + (SMCS.reduced() ? "" : " flash");
+      li.innerHTML = html;
+      document.getElementById("lines").prepend(li);
+      if (document.body.dataset.state === "empty") SMCS.setState("default");
+    }
+    function lookup(v, from) {
+      v = (v || "").trim();
+      if (!v) return;
+      if (/0011$/.test(v)) {
+        addLine('<div><strong>Aster A1 · 128 GB</strong><p class="small muted">IMEI <span class="mono">••••0011</span></p></div><div style="text-align:right"><span class="num">$389.00</span></div>');
+        say(SMCS.t("pos.added") + ": Aster A1", "ok"); SMCS.announce(SMCS.t("pos.added") + ": Aster A1");
+        return true;
+      }
+      if (/0118$/.test(v)) { say(SMCS.t("pos.unit.reserved")); SMCS.announce(SMCS.t("pos.unit.reserved"), true); return false; }
+      if (/^\d+$/.test(v)) { say(SMCS.t("pos.unit.unknown")); SMCS.announce(SMCS.t("pos.unit.unknown"), true); return false; }
+      say(SMCS.t("shop.results", { n: 4 }), "ok");
+      return false;
+    }
+    scan.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); lookup(scan.value); scan.select(); } });
+    document.getElementById("add-buds").addEventListener("click", function () {
+      addLine('<div><strong>Vela Buds 2</strong><p class="small muted">×1</p></div><div style="text-align:right"><span class="num">$39.00</span></div>');
+      SMCS.announce(SMCS.t("pos.added") + ": Vela Buds 2");
+      scan.focus();
+    });
+    document.addEventListener("keydown", function (e) {
+      if (document.querySelector("dialog[open]")) return;
+      if (e.key === "/" && document.activeElement !== scan) { e.preventDefault(); scan.focus(); }
+      if (e.key === "F2" && document.body.dataset.state === "default") { e.preventDefault(); SMCS.openDialog("cash-dialog"); }
+    });
+    /* unit dialog */
+    var us = document.getElementById("unit-scan"), um = document.getElementById("unit-msg"), ua = document.getElementById("unit-add");
+    function unitResult(v) {
+      um.hidden = false;
+      if (/0011$/.test(v)) { um.className = "banner banner-success"; um.textContent = SMCS.t("pos.unit.ok"); ua.disabled = false; }
+      else if (/0118$/.test(v)) { um.className = "banner banner-danger"; um.textContent = SMCS.t("pos.unit.reserved"); ua.disabled = true; SMCS.announce(um.textContent, true); }
+      else { um.className = "banner banner-danger"; um.textContent = SMCS.t("pos.unit.unknown"); ua.disabled = true; SMCS.announce(um.textContent, true); }
+    }
+    us.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); unitResult(us.value.trim()); } });
+    document.querySelectorAll('#unit-dialog input[name="unit"]').forEach(function (r) { r.addEventListener("change", function () { ua.disabled = false; }); });
+    ua.addEventListener("click", function () {
+      document.getElementById("unit-dialog").close();
+      lookup("0011"); scan.focus();
+    });
+    var demo = new URLSearchParams(location.search).get("demo");
+    if (demo) { us.value = demo; unitResult(demo); }
+    /* cash dialog: change is computed in integer cents (the build uses the server quote). */
+    var tin = document.getElementById("tendered"), change = document.getElementById("change"), done = document.getElementById("complete");
+    function cents(s) { var m = /^\s*(\d+)(?:\.(\d{0,2}))?\s*$/.exec(s || ""); return m ? parseInt(m[1], 10) * 100 + parseInt((m[2] || "0").padEnd(2, "0"), 10) : null; }
+    function update() {
+      var c = cents(tin.value), due = 42800;
+      if (c === null) { change.textContent = "—"; done.disabled = true; tin.removeAttribute("aria-invalid"); return; }
+      if (c < due) { change.textContent = SMCS.t("pos.cash.short"); done.disabled = true; tin.setAttribute("aria-invalid", "true"); return; }
+      tin.removeAttribute("aria-invalid");
+      var d = c - due; change.textContent = "$" + Math.floor(d / 100) + "." + String(d % 100).padStart(2, "0"); done.disabled = false;
+    }
+    tin.addEventListener("input", update);
+    document.querySelectorAll("[data-tender]").forEach(function (b) { b.addEventListener("click", function () { tin.value = b.dataset.tender; update(); }); });
+    if (demo === "short") { tin.value = "400.00"; update(); }
+    if (demo === "cash") { tin.value = "450.00"; update(); }
+    done.addEventListener("click", function () {
+      done.disabled = true; done.setAttribute("aria-busy", "true");
+      done.insertAdjacentHTML("afterbegin", '<span class="spinner" aria-hidden="true"></span>');
+      window.setTimeout(function () {
+        var sp = done.querySelector(".spinner"); if (sp) sp.remove(); done.removeAttribute("aria-busy");
+        document.getElementById("cash-dialog").close();
+        SMCS.setState("receipt");
+        document.getElementById("done-title").focus();
+        SMCS.announce(SMCS.t("pos.done"));
+      }, 450);
+    });
+    document.getElementById("reprint").addEventListener("click", function () { SMCS.toast(SMCS.t("pos.reprinted"), "printer"); });
+    document.getElementById("new-sale").addEventListener("click", function () { SMCS.setState("empty"); scan.value = ""; say(""); scan.focus(); });
+    document.addEventListener("smcs:state", function (e) {
+      document.body.dataset.screenId = e.detail === "receipt" ? "POS-07" : "POS-02";
+      SMCS.translate();
+    });
+    if (document.body.dataset.state === "receipt") { document.body.dataset.screenId = "POS-07"; SMCS.translate(); }
+  });
+</script>
+</body>
+</html>

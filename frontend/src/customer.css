@@ -1,0 +1,34 @@
+.order-timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.order-timeline li {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  min-height: 45px;
+  margin-inline-start: 6px;
+  padding: 2px 0 16px 19px;
+  border-inline-start: 2px solid var(--line);
+}
+.order-timeline li::before {
+  content: '';
+  position: absolute;
+  inset: 6px auto auto -6px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  background: var(--panel);
+}
+.order-timeline li:last-child { border-color: transparent; padding-bottom: 0; }
+.order-timeline li[aria-current='step']::before { border-color: var(--accent); background: var(--accent); }
+.order-timeline time, .order-notice time { color: var(--muted); font-size: .84rem; }
+.address-row { align-items: center; flex-wrap: wrap; }
+.address-row :is(small, p) { max-width: 100%; overflow-wrap: anywhere; }
+.address-actions { justify-content: flex-end; }
+.order-notice .subtle-link { justify-content: flex-start; }
+.order-notice > span { display: grid; gap: 2px; }
+.order-status .summary-line > strong { white-space: normal; text-align: end; }
+.orders-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

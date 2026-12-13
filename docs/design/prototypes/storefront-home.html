@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home — SMCS prototype</title>
+<link rel="icon" href="../brand/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/proto.css">
+<script src="assets/i18n.js"></script>
+<script src="assets/proto.js"></script>
+</head>
+<body class="has-bottom-nav" data-screen-id="SF-01" data-title-key="title.home" data-states="default loading error offline">
+<div data-include="sf-header" data-current="home"></div>
+<main id="main" tabindex="-1">
+  <div class="offline-bar" role="status" data-when="offline"><span data-icon="wifi-off"></span><span data-i18n="offline"></span></div>
+
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="container">
+      <div>
+        <p class="eyebrow reveal" data-i18n="home.eyebrow"></p>
+        <h1 id="hero-title" class="reveal-t" data-i18n="home.title"></h1>
+        <p class="lead reveal d1" data-i18n="home.lead"></p>
+        <div class="row ctas reveal d2">
+          <a class="btn btn-primary btn-lg" href="storefront-shop.html"><span data-i18n="home.cta.shop"></span></a>
+          <a class="btn btn-secondary btn-lg" href="storefront-shop.html?condition=used"><span data-i18n="home.cta.used"></span></a>
+        </div>
+        <ul class="trust reveal d3">
+          <li data-icon="layers"><span data-i18n="home.trust.stock"></span></li>
+          <li data-icon="qr"><span data-i18n="home.trust.khqr"></span></li>
+          <li data-icon="shield"><span data-i18n="home.trust.warranty"></span></li>
+        </ul>
+      </div>
+      <div class="hero-stage reveal d1" aria-hidden="true">
+        <div class="glow"></div>
+        <div class="device back" style="--device:#3B4A6B"></div>
+        <div class="device" style="--device:#1F2937"></div>
+        <span class="placeholder-tag" data-i18n="placeholder"></span>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="featured-title">
+    <div class="container">
+      <div class="section-head">
+        <div class="stack-sm">
+          <h2 id="featured-title" data-i18n="home.featured"></h2>
+          <p class="muted small" data-i18n="home.featured.note"></p>
+        </div>
+        <a class="row" href="storefront-shop.html"><span data-i18n="home.viewall"></span><span data-icon="arrow-right" data-icon-class="icon-sm"></span></a>
+      </div>
+      <div class="grid grid-products" data-unless="loading error" data-products="aster-a2-pro lumen-9 aster-a1-used orbit-fold-mini"></div>
+      <div data-when="loading" aria-busy="true">
+        <p class="sr-only" data-i18n="loading"></p>
+        <div class="grid grid-products" data-skeletons="4"></div>
+      </div>
+      <div class="state" role="alert" data-when="error">
+        <div class="state-icon" data-icon="alert"></div>
+        <h3 data-i18n="error.title"></h3>
+        <p data-i18n="error.body"></p>
+        <button type="button" class="btn btn-secondary" data-set-state="default"><span data-icon="refresh"></span><span data-i18n="error.retry"></span></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0" aria-labelledby="cat-title">
+    <div class="container">
+      <div class="section-head"><h2 id="cat-title" data-i18n="home.categories"></h2></div>
+      <div class="bento">
+        <a class="big" href="storefront-shop.html"><span data-icon="phone" data-icon-class="icon-lg"></span><h3 data-i18n="cat.new"></h3><p class="muted small" data-i18n="cat.new.sub"></p></a>
+        <a class="big" href="storefront-shop.html?condition=used"><span data-icon="sparkle" data-icon-class="icon-lg"></span><h3 data-i18n="cat.used"></h3><p class="muted small" data-i18n="cat.used.sub"></p></a>
+        <a data-screen="SF-04"><span data-icon="shield" data-icon-class="icon-lg"></span><h3 data-i18n="cat.cases"></h3></a>
+        <a data-screen="SF-04"><span data-icon="plug" data-icon-class="icon-lg"></span><h3 data-i18n="cat.chargers"></h3></a>
+        <a data-screen="SF-04"><span data-icon="headphones" data-icon-class="icon-lg"></span><h3 data-i18n="cat.audio"></h3></a>
+        <a data-screen="SF-04"><span data-icon="layers" data-icon-class="icon-lg"></span><h3 data-i18n="cat.protection"></h3></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0" aria-labelledby="brands-title">
+    <div class="container">
+      <div class="section-head">
+        <h2 id="brands-title" data-i18n="home.brands"></h2>
+        <span class="badge badge-sim" data-i18n="home.brands.demo"></span>
+      </div>
+      <div class="brand-chips">
+        <a class="chip" data-screen="SF-03">Aster</a><a class="chip" data-screen="SF-03">Lumen</a><a class="chip" data-screen="SF-03">Kiri</a>
+        <a class="chip" data-screen="SF-03">Orbit</a><a class="chip" data-screen="SF-03">Nimbus</a><a class="chip" data-screen="SF-03">Vela</a>
+        <a class="chip" data-screen="SF-03">Tonle</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0" aria-labelledby="banner-title">
+    <div class="container">
+      <div class="card card-pad" style="display:grid;gap:var(--space-4);background:linear-gradient(120deg,color-mix(in srgb,var(--brand-start) 20%,var(--surface)),var(--surface) 55%,color-mix(in srgb,var(--brand-end) 14%,var(--surface)))">
+        <span class="badge badge-sim" style="justify-self:start" data-i18n="home.banner.tag"></span>
+        <h2 id="banner-title" data-i18n="home.banner.title"></h2>
+        <p class="muted" data-i18n="home.banner.body"></p>
+        <a class="btn btn-secondary" style="justify-self:start" data-screen="SF-04"><span data-i18n="home.banner.cta"></span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0" aria-labelledby="new-title">
+    <div class="container">
+      <div class="section-head">
+        <h2 id="new-title" data-i18n="home.new"></h2>
+        <a class="row" href="storefront-shop.html?sort=newest"><span data-i18n="home.viewall"></span><span data-icon="arrow-right" data-icon-class="icon-sm"></span></a>
+      </div>
+      <div class="grid grid-products" data-unless="loading error" data-products="kiri-note-12 nimbus-7-lite vela-buds-2 tonle-33w"></div>
+      <div class="grid grid-products" data-when="loading" aria-hidden="true" data-skeletons="4"></div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0" aria-labelledby="support-title">
+    <div class="container">
+      <div class="card card-pad stack">
+        <h2 id="support-title" data-i18n="home.support.title"></h2>
+        <p class="muted" data-i18n="home.support.body"></p>
+        <div class="row">
+          <a class="btn btn-secondary" data-screen="SF-25"><span data-icon="store"></span><span data-i18n="nav.pickup"></span></a>
+          <a class="btn btn-ghost" data-screen="SF-23"><span data-icon="info"></span><span data-i18n="nav.support"></span></a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<div data-include="sf-footer"></div>
+<div data-include="sf-bottom-nav" data-current="home"></div>
+</body>
+</html>

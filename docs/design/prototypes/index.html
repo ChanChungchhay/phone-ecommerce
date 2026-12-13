@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SMCS design prototypes</title>
+<link rel="icon" href="../brand/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/proto.css">
+<script src="assets/i18n.js"></script>
+<script src="assets/proto.js"></script>
+</head>
+<body data-screen-id="" data-title-key="title.index" data-states="default">
+<div data-include="proto-banner"></div>
+<main id="main" tabindex="-1" class="container" style="padding-block:var(--space-10) var(--space-16)">
+  <div class="stack" style="max-width:760px">
+    <img src="../brand/logo-concept.svg" alt="SMCS logo concept — not approved" width="520" height="160" style="border-radius:var(--radius-xl);border:1px solid var(--border)">
+    <h1 data-i18n="idx.title"></h1>
+    <p class="muted" data-i18n="idx.lead"></p>
+    <div class="banner banner-warning"><span data-icon="alert"></span><p data-i18n="idx.pending"></p></div>
+  </div>
+
+  <h2 style="margin-block:var(--space-10) var(--space-4)" data-i18n="idx.protos"></h2>
+  <div class="proto-index-grid">
+    <a href="storefront-home.html"><span class="badge" style="justify-self:start">SF-01</span><strong data-i18n="title.home"></strong><span class="small muted" data-i18n="idx.home"></span></a>
+    <a href="storefront-shop.html"><span class="badge" style="justify-self:start">SF-02</span><strong data-i18n="title.shop"></strong><span class="small muted" data-i18n="idx.shop"></span></a>
+    <a href="storefront-product.html"><span class="badge" style="justify-self:start">SF-05</span><strong data-i18n="title.product"></strong><span class="small muted" data-i18n="idx.product"></span></a>
+    <a href="storefront-checkout.html?state=cart"><span class="badge" style="justify-self:start">SF-08 · SF-13</span><strong data-i18n="title.checkout"></strong><span class="small muted" data-i18n="idx.checkout"></span></a>
+    <a href="storefront-payment.html"><span class="badge" style="justify-self:start">SF-14 · SF-15</span><strong data-i18n="title.payment"></strong><span class="small muted" data-i18n="idx.payment"></span></a>
+    <a href="pos-sell.html"><span class="badge" style="justify-self:start">POS-02 · 03 · 04 · 07 · 11</span><strong data-i18n="title.pos"></strong><span class="small muted" data-i18n="idx.pos"></span></a>
+    <a href="admin-orders.html"><span class="badge" style="justify-self:start">AD-01 · AD-19 · AD-20</span><strong data-i18n="title.admin"></strong><span class="small muted" data-i18n="idx.admin"></span></a>
+    <a href="states.html"><span class="badge" style="justify-self:start">SF-09 · SF-26 · SF-27 · ST-03</span><strong data-i18n="title.states"></strong><span class="small muted" data-i18n="idx.states"></span></a>
+    <a href="screens.html"><span class="badge" style="justify-self:start" data-i18n="idx.all"></span><strong data-i18n="title.screens"></strong><span class="small muted" data-i18n="idx.screens"></span></a>
+  </div>
+
+  <h2 style="margin-block:var(--space-10) var(--space-4)" data-i18n="idx.palette"></h2>
+  <div class="swatch-grid">
+    <div class="swatch-tile"><div class="chip-color" style="background:var(--c-obsidian)"></div><div><strong>Obsidian</strong><br>#09090B</div></div>
+    <div class="swatch-tile"><div class="chip-color" style="background:var(--c-graphite)"></div><div><strong>Graphite</strong><br>#18181B</div></div>
+    <div class="swatch-tile"><div class="chip-color" style="background:var(--c-porcelain)"></div><div><strong>Porcelain</strong><br>#F8FAFC</div></div>
+    <div class="swatch-tile"><div class="chip-color" style="background:var(--c-indigo-500)"></div><div><strong>Indigo</strong><br>#6366F1</div></div>
+    <div class="swatch-tile"><div class="chip-color" style="background:var(--c-cyan-400)"></div><div><strong>Cyan</strong><br>#22D3EE</div></div>
+    <div class="swatch-tile"><div class="chip-color" style="background:var(--c-emerald-500)"></div><div><strong>Emerald</strong><br>#10B981</div></div>
+    <div class="swatch-tile"><div class="chip-color" style="background:var(--primary)"></div><div><strong>primary</strong><br><span data-i18n="idx.theme.token"></span></div></div>
+    <div class="swatch-tile"><div class="chip-color" style="background:linear-gradient(90deg,var(--brand-start),var(--brand-end))"></div><div><strong>brand gradient</strong><br><span data-i18n="idx.decorative"></span></div></div>
+  </div>
+
+  <h2 style="margin-block:var(--space-10) var(--space-4)" data-i18n="idx.type"></h2>
+  <div class="gallery-2" style="display:grid;gap:var(--space-4)">
+    <div class="card card-pad stack-sm" lang="en">
+      <p class="eyebrow">English · Plus Jakarta Sans / Inter</p>
+      <p style="font-family:var(--font-display);font-size:36px;line-height:44px;font-weight:700;letter-spacing:-.02em">The phone you want, in stock.</p>
+      <p style="font-size:16px;line-height:24px">New and carefully inspected used phones, accessories that fit, and pickup or delivery across Cambodia.</p>
+      <p class="num" style="font-size:20px;font-weight:700">$649.00 <span class="estimate">≈ ៛2,660,900</span></p>
+    </div>
+    <div class="card card-pad stack-sm" lang="km">
+      <p class="eyebrow">ខ្មែរ · Kantumruy Pro</p>
+      <p style="font-family:var(--font-khmer);font-size:32px;line-height:50px;font-weight:700">ទូរស័ព្ទ​ដែល​អ្នក​ចង់​បាន មាន​ក្នុង​ស្តុក។</p>
+      <p style="font-family:var(--font-khmer);font-size:16px;line-height:28px">ទូរស័ព្ទ​ថ្មី និង​ទូរស័ព្ទ​មួយ​ទឹក​ដែល​បាន​ត្រួតពិនិត្យ​យ៉ាង​ល្អិតល្អន់ គ្រឿង​បន្ថែម​ដែល​ត្រូវ​គ្នា និង​សេវា​មក​យក​នៅ​ហាង ឬ​ដឹក​ជញ្ជូន​ទូទាំង​កម្ពុជា។</p>
+      <p class="num" style="font-size:20px;font-weight:700">$649.00 <span class="estimate">≈ ៛2,660,900</span></p>
+    </div>
+  </div>
+
+  <h2 style="margin-block:var(--space-10) var(--space-4)" data-i18n="idx.docs"></h2>
+  <ul class="stack-sm">
+    <li><a href="../design-system.md">design-system.md</a></li><li><a href="../screen-map.md">screen-map.md</a></li><li><a href="../journeys.md">journeys.md</a></li>
+    <li><a href="../motion-spec.md">motion-spec.md</a></li><li><a href="../accessibility.md">accessibility.md</a></li><li><a href="../asset-register.md">asset-register.md</a></li>
+    <li><a href="../tokens/contrast.md">tokens/contrast.md</a></li>
+  </ul>
+</main>
+</body>
+</html>

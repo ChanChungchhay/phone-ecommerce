@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Checkout — SMCS prototype</title>
+<link rel="icon" href="../brand/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/proto.css">
+<script src="assets/i18n.js"></script>
+<script src="assets/proto.js"></script>
+</head>
+<body data-screen-id="SF-13" data-title-key="title.checkout" data-states="default cart price-changed out-of-stock submitting empty-cart error">
+<div data-include="proto-banner"></div>
+<!-- The cart (SF-08) has global navigation. Checkout (SF-13) is a focused flow: no global navigation, only Back to cart and Help
+     (design-system §8.3 and §8.7, screen-map Nav = focused). -->
+<div data-when="cart empty-cart"><div data-include="sf-header" data-banner="0" data-current="cart"></div></div>
+<header class="site-header" data-unless="cart empty-cart"><div class="container bar">
+  <a class="brand" href="storefront-home.html"><img src="../brand/mark.svg" alt="" width="32" height="32"><span>SMCS</span></a>
+  <div class="header-actions">
+    <a class="btn btn-ghost" data-screen="SF-23"><span data-icon="info"></span><span data-i18n="co.help"></span></a>
+    <button type="button" class="icon-btn" data-action="lang" data-i18n-attr="aria-label:nav.lang;title:nav.lang"><span data-icon="globe"></span></button>
+  </div>
+</div></header>
+
+<main id="main" tabindex="-1" class="container">
+  <!-- ======================= CART (SF-08) ======================= -->
+  <div data-when="cart empty-cart" style="padding-block:var(--space-6) var(--space-16)">
+    <a href="storefront-shop.html" class="row small"><span data-icon="chevron-left" data-icon-class="icon-sm"></span><span data-i18n="cart.continue"></span></a>
+    <h1 style="margin-block:var(--space-4)" data-i18n="cart.title"></h1>
+    <div class="checkout" data-when="cart">
+      <div class="stack">
+        <div class="banner banner-info"><span data-icon="info"></span><p><span data-i18n="cart.guest"></span> <a data-screen="SF-09" data-i18n="st.signin"></a></p></div>
+        <div class="card card-pad">
+          <ul style="list-style:none;margin:0;padding:0">
+            <li class="line-item">
+              <div class="media" style="--device:#1F2937"><div class="device"></div></div>
+              <div><a href="storefront-product.html" style="font-weight:600">Aster A2 Pro</a><p class="small muted">256 GB · <span data-i18n="color.midnight"></span></p>
+                <div class="qty" role="group" data-i18n-attr="aria-label:pdp.qty" style="margin-top:8px"><button type="button" disabled data-i18n-attr="aria-label:pdp.qty.less"><span data-icon="minus"></span></button><input value="1" readonly data-i18n-attr="aria-label:pdp.qty"><button type="button" disabled data-i18n-attr="aria-label:pdp.qty.more"><span data-icon="plus"></span></button></div>
+                <p class="hint" data-i18n="cart.maxone"></p>
+              </div>
+              <div class="line-end"><p class="price">$649.00</p><button type="button" class="btn btn-ghost small"><span data-icon="trash" data-icon-class="icon-sm"></span><span data-i18n="cart.remove"></span></button></div>
+            </li>
+            <li class="line-item">
+              <div class="media" style="--device:#E2E8F0"><div class="device accessory"></div></div>
+              <div><a href="storefront-product.html" style="font-weight:600">Tonle 33W charger</a><p class="small muted">USB-C PD</p>
+                <p class="banner banner-warning small" style="margin-top:8px;padding:6px 10px"><span data-icon="alert" data-icon-class="icon-sm"></span><span data-i18n="cart.pricechanged"></span></p>
+              </div>
+              <div class="line-end"><p class="price">$19.00</p><button type="button" class="btn btn-ghost small"><span data-icon="trash" data-icon-class="icon-sm"></span><span data-i18n="cart.remove"></span></button></div>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <aside class="summary card card-pad stack" data-i18n-attr="aria-label:co.summary">
+        <h2 data-i18n="co.summary"></h2>
+        <div class="totals"><div><span data-i18n="co.subtotal"></span><span>$668.00</span></div><div class="small muted"><span data-i18n="co.deliveryfee"></span><span data-i18n="cart.feelater"></span></div><div class="grand"><span data-i18n="co.total"></span><span>$668.00</span></div></div>
+        <p class="estimate">≈ ៛2,738,800 · <span data-i18n="est.label"></span></p>
+        <button type="button" class="btn btn-primary btn-lg btn-block" data-set-state="default"><span data-i18n="cart.checkout"></span><span data-icon="arrow-right"></span></button>
+        <p class="hint" data-i18n="cart.noreserve"></p>
+      </aside>
+    </div>
+    <div class="state" data-when="empty-cart">
+      <div class="state-icon" data-icon="cart"></div>
+      <h2 data-i18n="cart.empty.title"></h2>
+      <p data-i18n="cart.empty.body"></p>
+      <a class="btn btn-primary" href="storefront-shop.html"><span data-i18n="home.cta.shop"></span></a>
+    </div>
+  </div>
+
+  <!-- ======================= CHECKOUT (SF-13) ======================= -->
+  <div data-unless="cart empty-cart" style="padding-top:var(--space-6)">
+    <a data-screen="SF-08" class="row small"><span data-icon="chevron-left" data-icon-class="icon-sm"></span><span data-i18n="co.back"></span></a>
+    <h1 style="margin-block:var(--space-4)" data-i18n="co.title"></h1>
+    <ol class="steps"><li class="done" data-i18n="co.step.delivery"></li><li class="done" data-i18n="co.step.payment"></li><li aria-current="step" data-i18n="co.step.review"></li></ol>
+
+    <div class="banner banner-danger" role="alert" data-when="error" style="margin-bottom:var(--space-4)"><span data-icon="alert"></span><div><strong data-i18n="error.title"></strong><p data-i18n="co.error.body"></p></div></div>
+    <div class="banner banner-warning" role="alert" data-when="price-changed" style="margin-bottom:var(--space-4)"><span data-icon="alert"></span><div><strong data-i18n="co.pricechanged.title"></strong><p data-i18n="co.pricechanged.body"></p></div></div>
+    <div class="banner banner-danger" role="alert" data-when="out-of-stock" style="margin-bottom:var(--space-4)"><span data-icon="alert"></span><div><strong data-i18n="co.oos.title"></strong><p data-i18n="co.oos.body"></p></div></div>
+
+    <div class="checkout" style="padding-top:0">
+      <form class="stack" id="co-form" novalidate>
+        <fieldset class="card card-pad stack" style="border:1px solid var(--border)">
+          <legend class="sr-only" data-i18n="co.method"></legend>
+          <h2 aria-hidden="true" data-i18n="co.method"></h2>
+          <div class="choice-group">
+            <label class="choice"><input type="radio" name="method" value="delivery" checked><span><span class="title row"><span data-icon="truck"></span><span data-i18n="co.delivery"></span></span><span class="small muted" data-i18n="co.delivery.desc"></span></span></label>
+            <label class="choice"><input type="radio" name="method" value="pickup"><span><span class="title row"><span data-icon="store"></span><span data-i18n="co.pickup"></span></span><span class="small muted"><span data-i18n="co.pickup.desc"></span> <a data-screen="SF-25" data-i18n="nav.pickup"></a></span></span></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="card card-pad stack" id="address-box" style="border:1px solid var(--border)">
+          <legend class="sr-only" data-i18n="co.address"></legend>
+          <h2 aria-hidden="true" data-i18n="co.address"></h2>
+          <div class="choice-group">
+            <label class="choice"><input type="radio" name="addr" checked><span><span class="title">Home — Street 271</span><span class="small muted">Dara Sok · 012 345 678 · Sangkat Tuol Tumpung Ti Muoy, Khan Chamkar Mon, Phnom Penh</span><span class="badge badge-sim" data-i18n="proto.simulated"></span></span></label>
+          </div>
+          <a class="btn btn-secondary" data-screen="SF-18" style="justify-self:start"><span data-icon="plus"></span><span data-i18n="co.address.add"></span></a>
+        </fieldset>
+
+        <fieldset class="card card-pad stack" style="border:1px solid var(--border)">
+          <legend class="sr-only" data-i18n="co.pay"></legend>
+          <h2 aria-hidden="true" data-i18n="co.pay"></h2>
+          <div class="choice-group">
+            <label class="choice"><input type="radio" name="pay" value="khqr" checked><span><span class="title row"><span data-icon="qr"></span><span data-i18n="pay.khqr"></span></span><span class="small muted" data-i18n="pay.khqr.desc"></span></span></label>
+            <label class="choice"><input type="radio" name="pay" value="cod" disabled aria-describedby="cod-why"><span><span class="title row"><span data-icon="cash"></span><span data-i18n="pay.cod"></span></span><span class="small muted" data-i18n="pay.cod.desc"></span><span id="cod-why" class="small" style="display:block;color:var(--warning)" data-i18n="pay.cod.off"></span></span></label>
+            <label class="choice"><input type="radio" name="pay" value="store" disabled aria-describedby="store-why"><span><span class="title row"><span data-icon="store"></span><span data-i18n="pay.store"></span></span><span id="store-why" class="small muted" data-i18n="pay.store.desc"></span></span></label>
+          </div>
+        </fieldset>
+      </form>
+
+      <aside class="summary card card-pad stack" data-i18n-attr="aria-label:co.summary">
+        <h2 data-i18n="co.summary"></h2>
+        <ul style="list-style:none;margin:0;padding:0">
+          <li class="line-item" data-unless="out-of-stock"><div class="media" style="--device:#1F2937"><div class="device"></div></div><div><p style="font-weight:600">Aster A2 Pro</p><p class="small muted">256 GB · <span data-i18n="color.midnight"></span> · ×1</p></div><p class="num">$649.00</p></li>
+          <li class="line-item" data-when="out-of-stock" style="border-left:3px solid var(--danger);padding-left:var(--space-2)"><div class="media" style="--device:#1F2937;opacity:.5"><div class="device"></div></div><div><p style="font-weight:600">Aster A2 Pro</p><p class="small" style="color:var(--danger)" data-i18n="stock.out"></p><button type="button" class="btn btn-secondary" style="margin-top:6px" data-set-state="default"><span data-i18n="cart.remove"></span></button></div><p class="num"><s>$649.00</s></p></li>
+          <li class="line-item"><div class="media" style="--device:#E2E8F0"><div class="device accessory"></div></div><div><p style="font-weight:600">Tonle 33W charger</p><p class="small muted">×1</p></div><p class="num change-row"><span data-when="price-changed"><s>$17.00</s> </span>$19.00</p></li>
+        </ul>
+        <div class="totals">
+          <div><span data-i18n="co.subtotal"></span><span>$668.00</span></div>
+          <div><span data-i18n="co.deliveryfee"></span><span>$2.00</span></div>
+          <div class="grand"><span data-i18n="co.total"></span><span><span data-when="price-changed"><s class="muted" style="font-weight:400">$668.00</s> </span>$670.00</span></div>
+        </div>
+        <p class="small muted" data-i18n="co.currency"></p>
+        <p class="small muted"><span data-i18n="co.terms"></span> <a data-screen="SF-24" data-i18n="footer.terms"></a></p>
+        <a class="btn btn-primary btn-lg btn-block show-lg" href="storefront-payment.html" data-when="default"><span data-i18n="co.place"></span></a>
+        <button type="button" class="btn btn-primary btn-lg btn-block show-lg" data-when="price-changed" data-set-state="default"><span data-i18n="co.confirmnew"></span></button>
+        <button type="button" class="btn btn-primary btn-lg btn-block show-lg" data-when="out-of-stock error" disabled aria-describedby="blocked-why"><span data-i18n="co.place"></span></button>
+        <button type="button" class="btn btn-primary btn-lg btn-block show-lg" data-when="submitting" disabled aria-busy="true"><span class="spinner" aria-hidden="true"></span><span data-i18n="co.placing"></span></button>
+        <p id="blocked-why" class="hint" data-when="out-of-stock error" data-i18n="co.blocked"></p>
+      </aside>
+    </div>
+    <div style="height:var(--space-16)"></div>
+  </div>
+</main>
+
+<div class="sticky-bar mobile-only" data-unless="cart empty-cart">
+  <div class="grow"><p class="small muted" data-i18n="co.total"></p><p class="price" style="margin:0">$670.00</p></div>
+  <a class="btn btn-primary btn-lg" href="storefront-payment.html" data-when="default"><span data-i18n="co.place"></span></a>
+  <button type="button" class="btn btn-primary btn-lg" data-when="price-changed" data-set-state="default"><span data-i18n="co.confirmnew"></span></button>
+  <button type="button" class="btn btn-primary btn-lg" data-when="out-of-stock error" disabled><span data-i18n="co.place"></span></button>
+  <button type="button" class="btn btn-primary btn-lg" data-when="submitting" disabled aria-busy="true"><span class="spinner" aria-hidden="true"></span><span data-i18n="co.placing"></span></button>
+</div>
+<div class="sticky-bar mobile-only" data-when="cart">
+  <div class="grow"><p class="small muted" data-i18n="co.subtotal"></p><p class="price" style="margin:0">$668.00</p></div>
+  <button type="button" class="btn btn-primary btn-lg" data-set-state="default"><span data-i18n="cart.checkout"></span></button>
+</div>
+<div data-when="cart empty-cart"><div data-include="sf-bottom-nav" data-current="cart"></div></div>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    /* The cart (SF-08) and checkout (SF-13) share this prototype file; keep the screen ID and title in step with the state. */
+    function syncScreen(s) {
+      var cart = s === "cart" || s === "empty-cart";
+      document.body.dataset.screenId = cart ? "SF-08" : "SF-13";
+      document.body.dataset.titleKey = cart ? "title.cart" : "title.checkout";
+      document.body.classList.toggle("has-bottom-nav", cart);
+      SMCS.translate();
+    }
+    document.addEventListener("smcs:state", function (e) { syncScreen(e.detail); });
+    syncScreen(document.body.dataset.state);
+    /* Pickup enables "Pay at the store" and hides the address; delivery does the reverse (server quote decides in the build). */
+    document.querySelectorAll('input[name="method"]').forEach(function (r) {
+      r.addEventListener("change", function () {
+        var pickup = r.value === "pickup" && r.checked;
+        document.getElementById("address-box").hidden = pickup;
+        var store = document.querySelector('input[name="pay"][value="store"]');
+        store.disabled = !pickup;
+        if (!pickup && store.checked) document.querySelector('input[name="pay"][value="khqr"]').checked = true;
+        SMCS.announce(SMCS.t(pickup ? "co.pickup" : "co.delivery"));
+      });
+    });
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,411 @@
+from django.conf import settings
+from django.contrib.auth.models import AbstractUser
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+
+
+class User(AbstractUser):
+    class Role(models.TextChoices):
+        OWNER = "OWNER", "Owner"
+        MANAGER = "MANAGER", "Manager"
+        CASHIER = "CASHIER", "Cashier"
+        STOCK_KEEPER = "STOCK_KEEPER", "Stock keeper"
+        CUSTOMER = "CUSTOMER", "Customer"
+
+    email = models.EmailField(max_length=254, unique=True, null=True, blank=True)
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.CUSTOMER)
+    permissions = models.JSONField(default=dict, blank=True)
+    language = models.CharField(max_length=2, choices=[("en", "English"), ("km", "Khmer")], default="en")
+    phone = models.CharField(max_length=30, blank=True)
+
+    def save(self, *args, **kwargs):
+        self.email = self.email.strip().lower() if self.email else None
+        return super().save(*args, **kwargs)
+
+
+class Address(models.Model):
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="addresses")
+    name = models.CharField(max_length=120)
+    phone = models.CharField(max_length=30)
+    line1 = models.CharField(max_length=240)
+    city = models.CharField(max_length=160)
+    label = models.CharField(max_length=60, blank=True)
+
+
+class Brand(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    slug = models.SlugField(max_length=100, unique=True)
+
+    def __str__(self):
+        return self.name
+
+
+class Category(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    name_km = models.CharField(max_length=100, blank=True)
+    slug = models.SlugField(max_length=100, unique=True)
+
+    class Meta:
+        verbose_name_plural = "categories"
+
+    def __str__(self):
+        return self.name
+
+
+class Product(models.Model):
+    title = models.CharField(max_length=180)
+    title_km = models.CharField(max_length=180, blank=True)
+    slug = models.SlugField(max_length=180, unique=True)
+    brand = models.ForeignKey(Brand, on_delete=models.PROTECT, related_name="products")
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="products")
+    description = models.TextField(blank=True)
+    description_km = models.TextField(blank=True)
+    specifications = models.JSONField(default=dict, blank=True)
+    images = models.JSONField(default=list, blank=True)
+    compatible_products = models.ManyToManyField("self", symmetrical=False, blank=True)
+    feature = models.CharField(max_length=60, blank=True)
+    published = models.BooleanField(default=False, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.title
+
+
+class Variant(models.Model):
+    class Condition(models.TextChoices):
+        NEW = "NEW", "New"
+        USED = "USED", "Pre-owned"
+
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="variants")
+    sku = models.CharField(max_length=80, unique=True)
+    name = models.CharField(max_length=160)
+    storage = models.CharField(max_length=40, blank=True)
+    ram = models.CharField(max_length=40, blank=True)
+    color = models.CharField(max_length=60, blank=True)
+    condition = models.CharField(max_length=8, choices=Condition.choices, default=Condition.NEW)
+    price = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(0)])
+    cost = models.DecimalField(max_digits=14, decimal_places=2, default=0, validators=[MinValueValidator(0)])
+    currency = models.CharField(max_length=3, default="USD")
+    warranty_months = models.PositiveSmallIntegerField(default=0)
+    warranty_terms = models.TextField(blank=True)
+    track_serial = models.BooleanField(default=False)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(price__gte=0), name="variant_price_nonnegative"),
+            models.CheckConstraint(condition=models.Q(cost__gte=0), name="variant_cost_nonnegative"),
+        ]
+
+    def __str__(self):
+        return self.sku
+
+
+class Location(models.Model):
+    code = models.CharField(max_length=30, unique=True)
+    name = models.CharField(max_length=100)
+
+    def __str__(self):
+        return self.name
+
+
+class Inventory(models.Model):
+    variant = models.ForeignKey(Variant, on_delete=models.PROTECT, related_name="inventory")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    on_hand = models.PositiveIntegerField(default=0)
+    reserved = models.PositiveIntegerField(default=0)
+    quarantined = models.PositiveIntegerField(default=0)
+    low_stock_threshold = models.PositiveIntegerField(default=3)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["variant", "location"], name="unique_variant_stock"),
+            models.CheckConstraint(condition=models.Q(reserved__lte=models.F("on_hand")), name="reserved_within_stock"),
+        ]
+
+    @property
+    def available(self):
+        return self.on_hand - self.reserved
+
+
+class Order(models.Model):
+    class Channel(models.TextChoices):
+        ONLINE = "ONLINE", "Online"
+        POS = "POS", "Point of sale"
+
+    number = models.CharField(max_length=48, unique=True)
+    channel = models.CharField(max_length=10, choices=Channel.choices)
+    customer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="orders")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="created_orders")
+    status = models.CharField(max_length=24, default="PENDING")
+    payment_status = models.CharField(max_length=24, default="UNPAID")
+    fulfillment_status = models.CharField(max_length=24, default="UNFULFILLED")
+    fulfillment_method = models.CharField(max_length=16)
+    payment_method = models.CharField(max_length=16)
+    currency = models.CharField(max_length=3)
+    exchange_rate = models.DecimalField(max_digits=15, decimal_places=6, null=True, blank=True)
+    subtotal = models.DecimalField(max_digits=14, decimal_places=2)
+    discount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    shipping = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=14, decimal_places=2)
+    idempotency_key = models.CharField(max_length=120)
+    request_hash = models.CharField(max_length=64)
+    pickup_code = models.CharField(max_length=60, blank=True)
+    contact = models.JSONField(default=dict, blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    fulfilled_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["actor", "channel", "idempotency_key"], name="unique_order_request"),
+            models.CheckConstraint(condition=models.Q(total__gte=0), name="order_total_nonnegative"),
+        ]
+        indexes = [models.Index(fields=["channel", "created_at"]), models.Index(fields=["status", "expires_at"])]
+
+
+class OrderLine(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="lines")
+    variant = models.ForeignKey(Variant, on_delete=models.PROTECT, related_name="order_lines")
+    name = models.CharField(max_length=240)
+    sku = models.CharField(max_length=80)
+    quantity = models.PositiveIntegerField()
+    unit_price = models.DecimalField(max_digits=14, decimal_places=2)
+    unit_cost = models.DecimalField(max_digits=14, decimal_places=2)
+    discount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    warranty_months = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(quantity__gt=0), name="order_line_positive_qty")]
+
+
+class DeviceUnit(models.Model):
+    class Status(models.TextChoices):
+        AVAILABLE = "AVAILABLE", "Available"
+        RESERVED = "RESERVED", "Reserved"
+        SOLD = "SOLD", "Sold"
+        QUARANTINED = "QUARANTINED", "Quarantined"
+        DAMAGED = "DAMAGED", "Damaged"
+        MISSING = "MISSING", "Missing"
+
+    variant = models.ForeignKey(Variant, on_delete=models.PROTECT, related_name="units")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    serial_number = models.CharField(max_length=100, unique=True)
+    imeis = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.AVAILABLE)
+    condition_grade = models.CharField(max_length=30, blank=True)
+    battery_health = models.PositiveSmallIntegerField(null=True, blank=True, validators=[MaxValueValidator(100)])
+    inspection = models.JSONField(default=dict, blank=True)
+    history = models.TextField(blank=True)
+    images = models.JSONField(default=list, blank=True)
+    warranty_months = models.PositiveSmallIntegerField(null=True, blank=True)
+    warranty_terms = models.TextField(blank=True)
+    reserved_line = models.ForeignKey(OrderLine, on_delete=models.PROTECT, null=True, blank=True, related_name="reserved_units")
+    sold_line = models.ForeignKey(OrderLine, on_delete=models.PROTECT, null=True, blank=True, related_name="sold_units")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["variant", "location", "status"])]
+
+
+class DeviceIdentifier(models.Model):
+    unit = models.ForeignKey(DeviceUnit, on_delete=models.PROTECT, related_name="identifiers")
+    kind = models.CharField(max_length=12)
+    value = models.CharField(max_length=100, unique=True)
+
+
+class StockMovement(models.Model):
+    variant = models.ForeignKey(Variant, on_delete=models.PROTECT, related_name="movements")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=30)
+    quantity = models.IntegerField()
+    before_on_hand = models.PositiveIntegerField()
+    after_on_hand = models.PositiveIntegerField()
+    before_reserved = models.PositiveIntegerField()
+    after_reserved = models.PositiveIntegerField()
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True)
+    reference = models.CharField(max_length=120)
+    reason = models.CharField(max_length=240)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+
+
+class PaymentAttempt(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="payment_attempts")
+    method = models.CharField(max_length=16)
+    status = models.CharField(max_length=24, default="PENDING")
+    currency = models.CharField(max_length=3)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    provider = models.CharField(max_length=32)
+    provider_reference = models.CharField(max_length=120, null=True, blank=True)
+    reason = models.CharField(max_length=240, blank=True)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["provider", "provider_reference"], name="unique_provider_payment")]
+
+
+class PaymentEvent(models.Model):
+    attempt = models.ForeignKey(PaymentAttempt, on_delete=models.PROTECT, related_name="events")
+    reference = models.CharField(max_length=120)
+    kind = models.CharField(max_length=24)
+    amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    currency = models.CharField(max_length=3, blank=True)
+    payload = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["attempt", "reference"], name="unique_payment_event")]
+
+
+class ReturnRecord(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="returns")
+    line = models.ForeignKey(OrderLine, on_delete=models.PROTECT, related_name="returns")
+    quantity = models.PositiveIntegerField()
+    status = models.CharField(max_length=24)
+    reason = models.CharField(max_length=240)
+    disposition = models.CharField(max_length=24)
+    reference = models.CharField(max_length=120)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    unit = models.ForeignKey(DeviceUnit, on_delete=models.PROTECT, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["order", "reference"], name="unique_return_request")]
+
+
+class RefundRecord(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="refunds")
+    attempt = models.ForeignKey(PaymentAttempt, on_delete=models.PROTECT, related_name="refunds")
+    return_record = models.ForeignKey(ReturnRecord, on_delete=models.PROTECT, null=True, blank=True, related_name="refunds")
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    status = models.CharField(max_length=24)
+    reference = models.CharField(max_length=120)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["order", "reference"], name="unique_refund_request"),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="refund_amount_positive"),
+        ]
+
+
+class WarrantyRecord(models.Model):
+    unit = models.ForeignKey(DeviceUnit, on_delete=models.PROTECT, related_name="warranties")
+    line = models.ForeignKey(OrderLine, on_delete=models.PROTECT, related_name="warranties")
+    starts_at = models.DateField()
+    ends_at = models.DateField()
+    terms = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["unit", "line"], name="unique_device_sale_warranty")]
+
+
+class AuditEvent(models.Model):
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True)
+    action = models.CharField(max_length=90)
+    target = models.CharField(max_length=160)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        indexes = [models.Index(fields=["action", "created_at"]), models.Index(fields=["target", "created_at"])]
+
+
+class Supplier(models.Model):
+    name = models.CharField(max_length=120, unique=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=30, blank=True)
+    active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return self.name
+
+
+class PurchaseOrder(models.Model):
+    number = models.CharField(max_length=48, unique=True)
+    supplier = models.ForeignKey(Supplier, on_delete=models.PROTECT, related_name="purchase_orders")
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    status = models.CharField(max_length=24, default="OPEN")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PurchaseLine(models.Model):
+    purchase = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name="lines")
+    variant = models.ForeignKey(Variant, on_delete=models.PROTECT)
+    quantity = models.PositiveIntegerField()
+    received = models.PositiveIntegerField(default=0)
+    unit_cost = models.DecimalField(max_digits=14, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["purchase", "variant"], name="unique_purchase_variant"),
+            models.CheckConstraint(condition=models.Q(received__lte=models.F("quantity")), name="purchase_receipt_within_quantity"),
+        ]
+
+
+class PurchaseReceipt(models.Model):
+    purchase = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name="receipts")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reference = models.CharField(max_length=100)
+    signature = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["purchase", "reference"], name="unique_purchase_receipt")]
+
+
+class ReceiptLine(models.Model):
+    receipt = models.ForeignKey(PurchaseReceipt, on_delete=models.PROTECT, related_name="lines")
+    purchase_line = models.ForeignKey(PurchaseLine, on_delete=models.PROTECT)
+    accepted = models.PositiveIntegerField()
+    rejected = models.PositiveIntegerField()
+    units = models.ManyToManyField(DeviceUnit, blank=True)
+
+
+class StockAdjustment(models.Model):
+    inventory = models.ForeignKey(Inventory, on_delete=models.PROTECT, related_name="adjustments")
+    observed_available = models.PositiveIntegerField()
+    counted_available = models.PositiveIntegerField()
+    reason = models.CharField(max_length=240)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="stock_requests")
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="approved_stock_requests")
+    status = models.CharField(max_length=16, default="PENDING")
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+
+class SerializedStockCount(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        APPROVED = "APPROVED", "Approved"
+        REJECTED = "REJECTED", "Rejected"
+
+    inventory = models.ForeignKey(Inventory, on_delete=models.PROTECT, related_name="serialized_counts")
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="serialized_count_requests")
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="reviewed_serialized_counts")
+    reference = models.CharField(max_length=120)
+    snapshot_token = models.CharField(max_length=64)
+    snapshot = models.JSONField()
+    observed_unit_ids = models.JSONField()
+    reason = models.CharField(max_length=240)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["inventory", "requested_by", "reference"], name="unique_serial_count_request"),
+        ]

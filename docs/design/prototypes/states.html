@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>States and patterns — SMCS prototype</title>
+<link rel="icon" href="../brand/mark.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Kantumruy+Pro:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap">
+<link rel="stylesheet" href="assets/tokens.css">
+<link rel="stylesheet" href="assets/proto.css">
+<script src="assets/i18n.js"></script>
+<script src="assets/proto.js"></script>
+<style>
+  .frame { border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--bg); padding: var(--space-5); }
+  .frame-label { display: flex; gap: var(--space-2); align-items: center; margin-bottom: var(--space-3); }
+  .gallery { display: grid; gap: var(--space-8); }
+  @media (min-width: 1024px) { .gallery-2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8); } }
+  .auth { max-width: 420px; margin-inline: auto; }
+</style>
+</head>
+<body data-screen-id="" data-title-key="title.states" data-states="default">
+<div data-include="sf-header" data-current=""></div>
+<main id="main" tabindex="-1" class="container" style="padding-block:var(--space-8) var(--space-16)">
+  <h1 data-i18n="st.gallery"></h1>
+  <p class="muted" style="margin-block:var(--space-2) var(--space-8)" data-i18n="st.gallery.lead"></p>
+  <div class="gallery">
+    <div class="gallery-2">
+      <section id="sign-in" class="frame" aria-labelledby="si-h">
+        <p class="frame-label"><span class="badge">SF-09</span><span class="small muted" data-i18n="st.frame.signin"></span></p>
+        <form class="auth card card-pad stack" novalidate>
+          <h2 id="si-h" data-i18n="st.signin"></h2>
+          <div class="banner banner-danger" role="alert"><span data-icon="alert"></span><p data-i18n="st.error"></p></div>
+          <div class="field"><label for="si-email" data-i18n="st.email"></label><input id="si-email" class="input" type="email" autocomplete="email" value="dara@example.invalid"></div>
+          <div class="field"><label for="si-pass" data-i18n="st.password"></label><input id="si-pass" class="input" type="password" autocomplete="current-password" aria-invalid="true" aria-describedby="si-err"><p id="si-err" class="error-text"><span data-icon="alert" data-icon-class="icon-sm"></span><span data-i18n="st.pass.err"></span></p></div>
+          <button type="button" class="btn btn-primary btn-block btn-lg"><span data-i18n="st.signin"></span></button>
+          <div class="spread small"><a data-screen="SF-11" data-i18n="st.forgot"></a><a data-screen="SF-10" data-i18n="st.register"></a></div>
+        </form>
+      </section>
+
+      <section id="denied" class="frame" aria-labelledby="dn-h">
+        <p class="frame-label"><span class="badge">ST-03</span><span class="small muted" data-i18n="st.frame.denied"></span></p>
+        <div class="state">
+          <div class="state-icon" data-icon="lock"></div>
+          <h2 id="dn-h" data-i18n="st.denied.title"></h2>
+          <p data-i18n="st.denied.body"></p>
+          <div class="row"><a class="btn btn-secondary" href="admin-orders.html"><span data-icon="chevron-left"></span><span data-i18n="st.back"></span></a><a class="btn btn-ghost" data-screen="ST-01"><span data-i18n="nav.signout"></span></a></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="gallery-2">
+      <section id="not-found" class="frame" aria-labelledby="nf-h">
+        <p class="frame-label"><span class="badge">SF-26</span><span class="small muted">404</span></p>
+        <div class="state">
+          <div class="state-icon" data-icon="search"></div>
+          <h2 id="nf-h" data-i18n="st.notfound.title"></h2>
+          <p data-i18n="st.notfound.body"></p>
+          <div class="row"><a class="btn btn-primary" href="storefront-home.html"><span data-i18n="st.gohome"></span></a><a class="btn btn-secondary" href="storefront-shop.html"><span data-i18n="home.cta.shop"></span></a><a class="btn btn-ghost" data-screen="SF-23"><span data-i18n="nav.support"></span></a></div>
+        </div>
+      </section>
+
+      <section id="server-error" class="frame" aria-labelledby="se-h">
+        <p class="frame-label"><span class="badge">SF-27</span><span class="small muted" data-i18n="st.frame.error"></span></p>
+        <div class="offline-bar" role="status" style="border-radius:var(--radius-md);margin-bottom:var(--space-3)"><span data-icon="wifi-off"></span><span data-i18n="offline"></span></div>
+        <div class="state">
+          <div class="state-icon" data-icon="alert"></div>
+          <h2 id="se-h" data-i18n="error.title"></h2>
+          <p data-i18n="error.body"></p>
+          <div class="row"><button type="button" class="btn btn-primary"><span data-icon="refresh"></span><span data-i18n="error.retry"></span></button><a class="btn btn-ghost" data-screen="SF-23"><span data-i18n="nav.support"></span></a></div>
+          <p class="caption muted"><span data-i18n="st.ref"></span> <span class="mono">req 0b9e8d7c</span></p>
+        </div>
+      </section>
+    </div>
+
+    <div class="gallery-2">
+      <section id="success" class="frame" aria-labelledby="ok-h">
+        <p class="frame-label"><span class="badge">SF-19</span><span class="small muted" data-i18n="st.frame.success"></span></p>
+        <div class="card card-pad stack" style="text-align:center;justify-items:center;display:grid">
+          <svg class="check-draw" width="56" height="56" viewBox="0 0 24 24" aria-hidden="true" style="color:var(--success)"><circle cx="12" cy="12" r="11" fill="var(--success-soft)"/><path d="m7 12.5 3.2 3.2L17 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <h2 id="ok-h" data-i18n="st.success.title"></h2>
+          <p class="muted" data-i18n="st.success.body"></p>
+          <a class="btn btn-primary" data-screen="SF-20"><span data-i18n="st.success.cta"></span></a>
+        </div>
+      </section>
+
+      <section id="dialogs" class="frame" aria-labelledby="dg-h">
+        <p class="frame-label"><span class="badge">C17 · C19</span><span class="small muted" data-i18n="st.frame.dialogs"></span></p>
+        <div class="card card-pad stack">
+          <h2 id="dg-h" data-i18n="st.dialogs.title"></h2>
+          <p class="muted small" data-i18n="st.dialogs.body"></p>
+          <div class="row">
+            <button type="button" class="btn btn-danger" data-open="confirm-dialog"><span data-icon="trash"></span><span data-i18n="st.confirm.ok"></span></button>
+            <button type="button" class="btn btn-secondary" id="show-toast"><span data-i18n="st.toast.show"></span></button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="gallery-2">
+      <section id="disabled" class="frame" aria-labelledby="ds-h">
+        <p class="frame-label"><span class="badge">C01 · C08</span><span class="small muted" data-i18n="st.frame.disabled"></span></p>
+        <div class="card card-pad stack">
+          <h2 id="ds-h" data-i18n="st.disabled.title"></h2>
+          <button type="button" class="btn btn-primary btn-lg" disabled aria-describedby="ds-why"><span data-i18n="co.continue"></span></button>
+          <p id="ds-why" class="hint row"><span data-icon="info" data-icon-class="icon-sm"></span><span data-i18n="st.disabled.reason"></span></p>
+          <button type="button" class="btn btn-primary btn-lg" disabled aria-busy="true"><span class="spinner" aria-hidden="true"></span><span data-i18n="co.placing"></span></button>
+          <div class="swatches"><label class="swatch"><input type="radio" name="d" checked><span>256 GB</span></label><label class="swatch"><input type="radio" name="d" aria-disabled="true"><span><s>512 GB</s> <span class="small" data-i18n="stock.out"></span></span></label></div>
+        </div>
+      </section>
+
+      <section id="skeletons" class="frame" aria-labelledby="sk-h">
+        <p class="frame-label"><span class="badge">C21</span><span class="small muted" data-i18n="st.frame.loading"></span></p>
+        <h2 id="sk-h" class="sr-only" data-i18n="loading"></h2>
+        <div aria-busy="true"><p class="sr-only" data-i18n="loading"></p><div class="grid grid-products" style="grid-template-columns:repeat(2,minmax(0,1fr))" data-skeletons="2"></div></div>
+      </section>
+    </div>
+
+    <section id="focus" class="frame" aria-labelledby="fc-h">
+      <p class="frame-label"><span class="badge">2.4.7 · 2.4.11</span><span class="small muted" data-i18n="st.frame.focus"></span></p>
+      <h2 id="fc-h" data-i18n="st.focus.title"></h2>
+      <p class="muted" style="margin-block:var(--space-2) var(--space-4)" data-i18n="st.focus.body"></p>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="focus-demo"><span data-i18n="co.continue"></span></button>
+        <button type="button" class="btn btn-secondary"><span data-i18n="st.cancel"></span></button>
+        <a href="storefront-shop.html" data-i18n="home.viewall"></a>
+        <label class="check"><input type="checkbox" checked><span data-i18n="f.instock"></span></label>
+        <input class="input" style="width:auto" data-i18n-attr="aria-label:search.label;placeholder:search.placeholder">
+      </div>
+    </section>
+  </div>
+</main>
+
+<dialog id="confirm-dialog" aria-labelledby="cf-title" aria-describedby="cf-body">
+  <div class="dialog-head"><h2 id="cf-title" data-i18n="st.confirm.title"></h2><button type="button" class="icon-btn" data-close data-i18n-attr="aria-label:proto.close"><span data-icon="x"></span></button></div>
+  <div class="dialog-body"><p id="cf-body" data-i18n="st.confirm.body"></p></div>
+  <div class="dialog-foot"><button type="button" class="btn btn-secondary" data-close autofocus><span data-i18n="st.cancel"></span></button><button type="button" class="btn btn-danger" data-close id="cf-ok"><span data-i18n="st.confirm.ok"></span></button></div>
+</dialog>
+<div data-include="sf-footer"></div>
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    document.getElementById("show-toast").addEventListener("click", function () { SMCS.toast(SMCS.t("cart.added"), "check"); });
+    document.getElementById("cf-ok").addEventListener("click", function () { SMCS.toast(SMCS.t("st.deleted"), "trash"); });
+    if (new URLSearchParams(location.search).get("focus") === "1") document.getElementById("focus-demo").focus();
+  });
+</script>
+</body>
+</html>
