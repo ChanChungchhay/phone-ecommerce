@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, Bell, Check, Heart, LayoutDashboard, LockKeyhole, MapPin, Minus, Package, Plus, Printer, Receipt, RefreshCw, Trash2, UserRound } from 'lucide-react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { amount, api, ApiError, isEmployee, lineKey, newKey, orderAction, productImage, rows, setToken, totalOf, type CartLine, type Order, type Session, type User } from './api';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { amount, api, ApiError, isEmployee, lineKey, newKey, orderAction, productImage, rows, totalOf, type CartLine, type Order, type User } from './api';
+import { CustomerSignIn, PasswordChange } from './auth';
 import { useStore } from './store';
 import { Empty, ErrorBox, Field, PageTitle, TableScroll } from './ui';
 import { AddressBook, addressText, type Address, type AddressListing } from './customer-addresses';
@@ -131,8 +132,7 @@ export function Checkout() {
 }
 
 export function Account() {
-  const { user, setUser, session, lang, setLang, tr, setNotice, wishlist } = useStore();
-  const [mode, setMode] = useState<'login' | 'register' | 'recover'>('login');
+  const { user, setUser, session, lang, tr, setNotice, wishlist } = useStore();
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [orders, setOrders] = useState<OrderListing>();
@@ -143,7 +143,6 @@ export function Account() {
   const [notifications, setNotifications] = useState<OrderNotice[]>([]);
   const [notificationsError, setNotificationsError] = useState('');
   const [pendingNotice, setPendingNotice] = useState<number>();
-  const navigate = useNavigate();
   const [params] = useSearchParams();
   const customerId = user && !isEmployee(user) ? user.id : null;
   useEffect(() => {
@@ -177,28 +176,11 @@ export function Account() {
     finally { setPendingNotice(undefined); }
   }
 
-  async function authenticate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setProblem('');
-    const fields = Object.fromEntries(new FormData(event.currentTarget));
-    try {
-      if (mode === 'recover') {
-        await api('auth/recovery/', { json: fields });
-        setNotice(tr('If an account matches, instructions will be sent.', 'ប្រសិនបើមានគណនីដែលត្រូវគ្នា នឹងមានការផ្ញើសេចក្តីណែនាំ។'));
-        setMode('login'); return;
-      }
-      const result = await api<Session>('auth/' + mode + '/', { json: fields });
-      setToken(result.token); setUser(result.user);
-      if (result.user.language === 'en' || result.user.language === 'km') setLang(result.user.language);
-      const next = params.get('next');
-      if (next && (['/checkout', '/pos', '/admin'].includes(next) || /^\/orders\/[0-9]+$/.test(next))) navigate(next);
-    } catch (error) { setProblem((error as Error).message); }
-    finally { setBusy(false); }
-  }
   async function logout() {
     setBusy(true); setProblem('');
     try {
       await api('auth/logout/', { json: {} });
-      setToken(null); setUser(null); setOrders(undefined); setRecent(undefined); setOrderPage(1); setNotifications([]);
+      setUser(null); setOrders(undefined); setRecent(undefined); setOrderPage(1); setNotifications([]);
     } catch (error) { setProblem((error as Error).message); }
     finally { setBusy(false); }
   }
@@ -210,7 +192,6 @@ export function Account() {
     } catch (error) { setProblem((error as Error).message); }
     finally { setBusy(false); }
   }
-  const titles = { login: tr('Sign in', 'ចូលគណនី'), register: tr('Create account', 'បង្កើតគណនី'), recover: tr('Reset password', 'កំណត់ពាក្យសម្ងាត់ឡើងវិញ') };
   const sections = [
     { value: 'overview', name: tr('Overview', 'ទិដ្ឋភាពទូទៅ'), icon: <LayoutDashboard size={18} /> },
     { value: 'orders', name: tr('Orders', 'ការបញ្ជាទិញ'), icon: <Receipt size={18} /> },
@@ -238,12 +219,13 @@ export function Account() {
   </form>;
   const greeting = user && !isEmployee(user) ? tr('Welcome back, ', 'សូមស្វាគមន៍ ') + (user.first_name || user.username) : undefined;
   if (session) return <section className="wrap page"><p role="status">{tr('Loading account…', 'កំពុងផ្ទុកគណនី…')}</p></section>;
+  if (!user) return <CustomerSignIn />;
   return <section className="wrap page">
-    <PageTitle detail={greeting} actions={user && <button className="button secondary" type="button" onClick={() => void logout()} disabled={busy}>{tr('Sign out', 'ចាកចេញ')}</button>}>{user ? tr('My account', 'គណនីរបស់ខ្ញុំ') : titles[mode]}</PageTitle>
+    <PageTitle detail={greeting} actions={user && <button className="button secondary" type="button" onClick={() => void logout()} disabled={busy}>{tr('Sign out', 'ចាកចេញ')}</button>}>{tr('My account', 'គណនីរបស់ខ្ញុំ')}</PageTitle>
     <ErrorBox>{problem}</ErrorBox>
-    {user ? isEmployee(user) ? <div className="two-column">
+    {isEmployee(user) ? <div className="two-column">
       <div className="stack"><div className="panel form-stack"><h2>{tr('Store workspace', 'កន្លែងធ្វើការរបស់ហាង')}</h2><div className="button-row"><Link className="button primary" to="/pos">POS</Link><Link className="button secondary" to="/admin">{tr('Admin', 'គ្រប់គ្រង')}</Link></div></div></div>
-      <div className="stack">{profile}</div>
+      <div className="stack">{profile}<PasswordChange /></div>
     </div> : <div className="dash-layout">
       <nav className="side-nav" aria-label={tr('Account sections', 'ផ្នែកគណនី')}>
         <ul>{sections.map((section) => <li key={section.value}><Link to={'/account?tab=' + section.value} aria-current={section.value === tab ? 'page' : undefined}>
@@ -284,16 +266,8 @@ export function Account() {
         {tab === 'notifications' && <section className="panel form-stack"><h2>{tr('Notifications', 'ការជូនដំណឹង')}</h2><ErrorBox>{notificationsError}</ErrorBox>
           {notifications.length ? notifications.map(noticeRow) : !notificationsError && <p className="muted">{tr('No notifications yet. Order updates will appear here.', 'មិនទាន់មានការជូនដំណឹងទេ។ ព័ត៌មានការបញ្ជាទិញនឹងបង្ហាញនៅទីនេះ។')}</p>}
         </section>}
-        {tab === 'profile' && <div className="dash-columns">{profile}{customerId && <OrderNotificationSettings key={customerId} />}</div>}
+        {tab === 'profile' && <div className="dash-columns">{profile}{customerId && <OrderNotificationSettings key={customerId} />}<PasswordChange /></div>}
       </div>
-    </div> : <div className="auth-wrap">
-      <form className="panel form-stack" onSubmit={authenticate}>
-        {mode !== 'recover' && <Field label={tr('Username', 'ឈ្មោះអ្នកប្រើ')}><input key="username" name="username" required autoComplete="username" /></Field>}
-        {mode !== 'login' && <Field label={tr('Email', 'អ៊ីមែល')}><input key="email" name="email" type="email" required autoComplete="email" /></Field>}
-        {mode !== 'recover' && <Field label={tr('Password', 'ពាក្យសម្ងាត់')}><input key="password" name="password" required type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} /></Field>}
-        <button className="button primary" disabled={busy}>{busy ? tr('Please wait…', 'សូមរង់ចាំ…') : titles[mode]}<ArrowRight size={17} /></button>
-        <div className="auth-links">{(Object.keys(titles) as (keyof typeof titles)[]).filter((key) => key !== mode).map((key) => <button className="plain-button" type="button" key={key} onClick={() => { setMode(key); setProblem(''); }}>{titles[key]}</button>)}</div>
-      </form>
     </div>}
   </section>;
 }
@@ -327,27 +301,6 @@ function OrderNotificationSettings() {
       {!preferences.email_available && <small>{tr('Email delivery is currently unavailable. Order updates are available in your account.', 'មិនអាចផ្ញើអ៊ីមែលបាននៅពេលនេះ។ អ្នកអាចមើលព័ត៌មានអំពីការបញ្ជាទិញក្នុងគណនីរបស់អ្នក។')}</small>}
     </>}
   </section>;
-}
-
-export function PasswordReset() {
-  const { tr, setNotice } = useStore();
-  const [params] = useSearchParams();
-  const { hash } = useLocation();
-  const fragment = new URLSearchParams(hash.slice(1));
-  const credentials = fragment.has('uid') || fragment.has('token') ? fragment : params;
-  const navigate = useNavigate();
-  const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setProblem(''); setBusy(true);
-    try {
-      await api('auth/reset/', { json: { ...Object.fromEntries(new FormData(event.currentTarget)), uid: credentials.get('uid'), token: credentials.get('token') } });
-      setNotice(tr('Password updated. Sign in with your new password.', 'បានធ្វើបច្ចុប្បន្នភាពពាក្យសម្ងាត់។ សូមចូលជាមួយពាក្យសម្ងាត់ថ្មី។'));
-      navigate('/account');
-    } catch (error) { setProblem((error as Error).message); }
-    finally { setBusy(false); }
-  }
-  return <section className="wrap page"><PageTitle>{tr('Set a new password', 'កំណត់ពាក្យសម្ងាត់ថ្មី')}</PageTitle><form className="panel form-stack auth-wrap" onSubmit={submit}><ErrorBox>{problem}</ErrorBox><Field label={tr('New password', 'ពាក្យសម្ងាត់ថ្មី')}><input name="password" type="password" autoComplete="new-password" required /></Field><button className="button primary" disabled={busy}>{tr('Reset password', 'កំណត់ពាក្យសម្ងាត់ឡើងវិញ')}</button></form></section>;
 }
 
 export function OrderTable({ orders, showDate = false }: { orders: Order[]; showDate?: boolean }) {

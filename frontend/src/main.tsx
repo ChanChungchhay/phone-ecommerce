@@ -2,7 +2,8 @@ import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom';
 import { Compare, Home, ProductDetail, Shop, Wishlist } from './catalog';
-import { Account, Cart, Checkout, OrderDetail, PasswordReset, Support } from './customer';
+import { PasswordReset, StaffSignIn } from './auth';
+import { Account, Cart, Checkout, OrderDetail, Support } from './customer';
 import { StoreProvider, useStore } from './store';
 import { Empty, PageTitle, Shell } from './ui';
 // Self-hosted fonts: Poppins for Latin text (Latin and Latin Extended only),
@@ -56,6 +57,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="checkout" element={<Checkout />} />
             <Route path="account" element={<Account />} />
             <Route path="reset-password" element={<PasswordReset />} />
+            <Route path="staff/sign-in" element={<StaffSignIn />} />
             <Route path="orders/:id" element={<OrderDetail />} />
             <Route path="support" element={<Support />} />
             <Route path="pos" element={<StaffRoute><POS /></StaffRoute>} />

@@ -1,6 +1,6 @@
 # ADR-0003 — Same-origin session authentication with CSRF protection
 
-**Status:** Proposed — pending technical lead review
+**Status:** Accepted with two changes — owner, 14 December 2026 (Phase 04; no technical lead designated). See [Phase 04 outcome](#phase-04-outcome).
 **Date:** 13 December 2026
 **Requirements:** BR-02, BR-05, NFR-05; decision D-09
 
@@ -28,3 +28,20 @@ All three surfaces are browser applications. Tokens kept in `localStorage` are e
 
 - **JWT access/refresh tokens in the browser:** rejected for storage exposure and revocation complexity.
 - **Separate staff and customer user tables:** rejected; a single table with roles is simpler and supports staff who also shop.
+
+## Phase 04 outcome
+
+The owner chose this design over keeping browser-stored tokens on 14 December 2026 (answers recorded in [phase-04.md](../../phase-status/phase-04.md#2-owner-decisions)). What was built, and where it differs from the text above:
+
+| Point | Built in Phase 04 |
+| --- | --- |
+| 1 Same origin | As decided. The Vite dev proxy now keeps the browser's `Host` header (`changeOrigin: false`), as `deploy/nginx.conf` does, so Django's CSRF origin check works in development. |
+| 2 Sessions | Django database sessions, cookie `smcs_session`, `HttpOnly`, `SameSite=Lax`, `Secure` when debug is off. The key is replaced at sign-in. Sign-out deletes the session. A password reset ends every session of the account, because Django sessions carry a hash of the password. Disabling an account ends its sessions on their next request. Permissions are read from the database on every request, so a role change takes effect at once without rotating the person's session. |
+| 3 CSRF | `GET /api/v1/auth/csrf/` and `GET /api/v1/auth/session/` (start-up: who is signed in, `user: null` if no one) both set the cookie. Sign-in, registration, recovery and reset check CSRF too, although no one is signed in yet. The shared API client sends `X-CSRFToken` on every unsafe request and retries once with a fresh token. |
+| 4 Account kinds | Staff sign-in is the separate screen `/staff/sign-in`. It sends `staff: true`, and the server refuses customer accounts there. Staff sessions: 30 min idle (`SMCS_STAFF_IDLE_MINUTES`), 12 h absolute (`SMCS_STAFF_SESSION_HOURS`). Customers: 14 days (`SMCS_CUSTOMER_SESSION_DAYS`). |
+| 5 Authorization | **Changed by the owner:** roles keep their defaults in code (`commerce/access.py`), and the owner turns single permissions on or off per person. Roles are not editable in the database. Object rules (own orders, own addresses) stay in the querysets. |
+| 6 Passwords | **Changed by the owner:** Django's PBKDF2 hasher stays. The owner declined the Argon2 package download. Validators, single-use 30-minute reset links and generic recovery answers are as decided. |
+| 7 Throttling | The DRF `identity` scope (30/hour per client address) covers sign-in, registration, recovery and reset. Sign-in also locks one account after 5 failed attempts for 15 minutes (`SMCS_LOGIN_FAILURE_LIMIT`, `SMCS_LOGIN_FAILURE_MINUTES`), keyed by a hash of the account name. Unknown names are counted the same way, so the answer does not reveal which accounts exist. |
+
+The DRF token table (`rest_framework.authtoken`) is no longer installed. A database that ran earlier migrations keeps an unused `authtoken_token` table; its rows no longer sign anyone in.
+

@@ -29,7 +29,7 @@ REDACTED = "[REDACTED]"
 _SECRET_FIELDS = re.compile(
     # A key that names a secret (DJANGO_SECRET_KEY, bot_token, password, ...), then ':' or '=', then the value,
     # including an auth scheme such as "Token abc" so the credential after the scheme is removed too.
-    r"(?i)\b([\w-]*?(?:password|passwd|secret|token|api[_-]?key|authorization|cookie|sessionid|csrftoken|pickup_code)[\w-]*)"
+    r"(?i)\b([\w-]*?(?:password|passwd|secret|token|api[_-]?key|authorization|cookie|sessionid|smcs_session|csrftoken|pickup_code)[\w-]*)"
     r"(\"?'?\s*[:=]\s*\"?'?)((?:(?:Token|Bearer|Basic)\s+)?[^\"'\s,;&}]+)"
 )
 _SECRET_VALUES = [

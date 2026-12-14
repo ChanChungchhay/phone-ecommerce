@@ -84,6 +84,13 @@ Other foundation settings:
 | `SMCS_LOG_LEVEL` | `INFO` | Root log level |
 | `SMCS_LOG_JSON` | on when debug is off | One JSON object per log line |
 | `DB_ENGINE` | `sqlite` | `mysql` switches to MySQL with `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` |
+| `SMCS_STAFF_IDLE_MINUTES` | `30` | A staff session ends after this long without a request |
+| `SMCS_STAFF_SESSION_HOURS` | `12` | A staff session ends this long after sign-in, even when busy |
+| `SMCS_CUSTOMER_SESSION_DAYS` | `14` | Customer session lifetime |
+| `SMCS_LOGIN_FAILURE_LIMIT` / `SMCS_LOGIN_FAILURE_MINUTES` | `5` / `15` | Failed sign-ins on one account before it is locked, and for how long |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | empty | Only needed when the site is reached through a proxy that changes the `Host` header |
+
+Signing in uses an `HttpOnly` session cookie (`smcs_session`) and a CSRF header ([ADR-0003](architecture/adr/ADR-0003-session-authentication.md#phase-04-outcome)). Customers sign in at `/account`, staff at `/staff/sign-in`. The Vite dev server and Nginx both pass the browser's `Host` header to Django, so the CSRF origin check works without extra settings.
 
 MySQL connections use `utf8mb4` (Khmer text), strict SQL mode, and the test database is created as `utf8mb4`. Timestamps are stored in UTC; reports and business dates use `Asia/Phnom_Penh`.
 
@@ -156,5 +163,8 @@ Rule adoption is gradual, so the existing code passes on day one:
 | `mysqlclient` fails to install on Windows | Use SQLite locally, or install the MySQL Connector/C and a matching wheel. CI and Docker install it on Linux. |
 | The storefront shows "The request could not be completed" | Check that Django runs on port 8000 and that `/health/ready/` returns 200. The API error shown in the UI includes the request ID; search the Django log for it. |
 | `/health/ready/` returns 503 with `"migrations": false` | Run `manage.py migrate`. |
+| Sign-in fails with "CSRF Failed: Origin checking failed" | The browser's address and the `Host` Django sees differ. Open the site through the Vite or Nginx address you started, or add that address to `DJANGO_CSRF_TRUSTED_ORIGINS`. |
+| Everyone was signed out after updating to Phase 04 | Expected once: sign-in moved from browser-stored tokens to cookies. Sign in again. |
+| Sign-in answers 429 | Five failed attempts lock the account for 15 minutes (or the address made 30 sign-in requests in an hour). Wait, or clear the cache by restarting the dev server. |
 | Port 5173 or 8000 is already in use | Another dev server is running. Use another port (`npm.cmd run dev -- --port 5174`, `runserver 127.0.0.1:8001` with `SMCS_API_ORIGIN`). |
 | Shell scripts fail in a container with `$'\r': command not found` | The file was saved with CRLF. Run `git add --renormalize .` and commit; `.gitattributes` keeps it LF afterwards. |

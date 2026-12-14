@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowUpRight, BarChart3, Bell, Boxes, ClipboardList, CreditCard, Download, LayoutDashboard, Package, PackageSearch, Printer, Search, ShieldCheck, Truck, Users, Wallet } from 'lucide-react';
+import { ArrowUpRight, BarChart3, Bell, Boxes, ClipboardList, CreditCard, Download, LayoutDashboard, Package, PackageSearch, Printer, Search, ShieldCheck, Truck, UserPlus, Users, Wallet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { amount, api, getToken, listAll, newKey, statusName, type Order, type Product, type Shift, type Variant } from './api';
+import { PasswordField } from './auth';
+import { amount, api, listAll, newKey, statusName, type Order, type Product, type Shift, type Variant } from './api';
 import { OrderTable } from './customer';
 import { NotificationDeliveries } from './notificationDeliveries';
 import { PhotoLinks, photoUrls } from './photoLinks';
@@ -21,7 +22,7 @@ type Adjustment = { id: number; inventory: number; sku: string; observed_availab
 type ReportRow = Record<string, string | number> & { period: string; channel: string; currency: string };
 type Payment = { id: number; order_id: number; provider_reference: string; currency: string; amount: string; status: string; reason?: string };
 type Remittance = { id: number; order_id: number; reference: string; currency: string; amount: string; expected_amount: string; discrepancy: string };
-type Member = { id: number; username: string; role: string; permissions: Record<string, boolean> };
+type Member = { id: number; username: string; first_name?: string; last_name?: string; email?: string | null; role: string; permissions: Record<string, boolean>; is_active: boolean; last_login?: string | null };
 type MetaEntry = { name: string; slug: string };
 type Metadata = { brands: MetaEntry[]; categories: MetaEntry[] };
 
@@ -371,7 +372,7 @@ function Reports() {
   async function download() {
     setProblem('');
     try {
-      const response = await fetch('/api/v1/admin/reports/sales/?' + query + '&output=csv', { headers: { Authorization: 'Token ' + getToken() } });
+      const response = await fetch('/api/v1/admin/reports/sales/?' + query + '&output=csv', { credentials: 'same-origin' });
       if (!response.ok) throw new Error(tr('CSV download failed.', 'ការទាញយក CSV បានបរាជ័យ។'));
       const file = URL.createObjectURL(await response.blob());
       const link = document.createElement('a'); link.href = file; link.download = 'smcs-sales.csv'; link.click();
@@ -466,33 +467,80 @@ function CashShifts() {
   </section>;
 }
 
+const staffRoles = ['MANAGER', 'CASHIER', 'STOCK_KEEPER'];
+
 function StaffMembers() {
-  const { user, tr } = useStore();
-  const staff = useRows<Member>('admin/staff/');
+  const { user, tr, lang, setNotice } = useStore();
+  const [view, setView] = useState<'staff' | 'customers'>('staff');
+  const staff = useRows<Member>(view === 'staff' ? 'admin/staff/' : 'admin/staff/?role=CUSTOMER');
   const [selected, setSelected] = useState<Member>();
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const permissions = Object.keys(user?.permissions || {}).filter((key) => key !== 'manage_roles');
-  async function update(event: FormEvent<HTMLFormElement>) {
+  const overridesFrom = (form: FormData) => Object.fromEntries(permissions.flatMap((key) => {
+    const value = form.get(key);
+    return value === '' || value === null ? [] : [[key, value === 'true']];
+  }));
+  const permissionFields = (current: Record<string, boolean> = {}) => <fieldset className="field-group staff-permissions"><legend className="field-label">{tr('Permission changes from the role default', 'ការផ្លាស់ប្តូរសិទ្ធិពីលំនាំដើមតួនាទី')}</legend>
+    {permissions.map((permission) => <Field key={permission} label={statusName(permission)}><select name={permission} defaultValue={String(current[permission] ?? '')}><option value="">{tr('Role default', 'លំនាំដើមតួនាទី')}</option><option value="true">{tr('Allow', 'អនុញ្ញាត')}</option><option value="false">{tr('Deny', 'បដិសេធ')}</option></select></Field>)}
+  </fieldset>;
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!selected) return;
     setProblem(''); setBusy(true);
     const form = new FormData(event.currentTarget);
-    const overrides = Object.fromEntries(permissions.flatMap((key) => {
-      const value = form.get(key);
-      return value === '' ? [] : [[key, value === 'true']];
-    }));
     try {
-      await api('admin/staff/' + selected.id + '/', { method: 'PATCH', json: { role: form.get('role'), permissions: overrides } });
-      setSelected(undefined); await staff.load();
+      await api('admin/staff/' + selected.id + '/', { method: 'PATCH', json: { role: form.get('role'), is_active: form.get('is_active') === 'true', permissions: overridesFrom(form) } });
+      setSelected(undefined); setNotice(tr('Access updated.', 'បានធ្វើបច្ចុប្បន្នភាពការចូលប្រើ។')); await staff.load();
     } catch (error) { setProblem((error as Error).message); }
     finally { setBusy(false); }
   }
-  return <section className="panel form-stack"><h2>{tr('Staff permissions', 'សិទ្ធិបុគ្គលិក')}</h2><State loading={staff.loading} error={staff.error} empty={!staff.data.length} />
-    <DataTable heading={[tr('Username', 'ឈ្មោះអ្នកប្រើ'), tr('Role', 'តួនាទី'), tr('Edit', 'កែសម្រួល')]} items={staff.data.map((entry) => ({ id: entry.id, values: [entry.username, statusName(entry.role), entry.role !== 'OWNER' && <button className="plain-button" onClick={() => setSelected(entry)}>{tr('Edit', 'កែសម្រួល')}</button>] }))} />
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setProblem(''); setBusy(true);
+    const form = new FormData(event.currentTarget);
+    const fields = Object.fromEntries(['username', 'first_name', 'last_name', 'email', 'role', 'password'].map((key) => [key, form.get(key)]));
+    try {
+      const created = await api<Member>('admin/staff/', { json: { ...fields, email: fields.email || null, permissions: overridesFrom(form) } });
+      setAdding(false); setView('staff'); setNotice(tr('Staff account created for ', 'បានបង្កើតគណនីបុគ្គលិកសម្រាប់ ') + created.username); await staff.load();
+    } catch (error) { setProblem((error as Error).message); }
+    finally { setBusy(false); }
+  }
+  const lastSeen = (value?: string | null) => value ? new Date(value).toLocaleString(lang === 'km' ? 'km-KH' : 'en-US', { dateStyle: 'medium', timeStyle: 'short' }) : tr('Never', 'មិនធ្លាប់');
+  return <section className="panel form-stack">
+    <div className="section-title"><h2>{tr('Staff and access', 'បុគ្គលិក និងការចូលប្រើ')}</h2>
+      {!adding && <button type="button" className="button primary" onClick={() => { setAdding(true); setSelected(undefined); setProblem(''); }}><UserPlus size={17} />{tr('Add staff member', 'បន្ថែមបុគ្គលិក')}</button>}</div>
+    <p className="muted">{tr('Each person signs in with their own account. Roles set the default access; change single permissions when someone needs more or less.', 'មនុស្សម្នាក់ៗចូលដោយគណនីផ្ទាល់ខ្លួន។ តួនាទីកំណត់សិទ្ធិលំនាំដើម។ ប្តូរសិទ្ធិនីមួយៗ នៅពេលនរណាម្នាក់ត្រូវការច្រើន ឬតិចជាងនេះ។')}</p>
     <ErrorBox>{problem}</ErrorBox>
-    {selected && <form className="form-stack" key={selected.id} onSubmit={update}><h3>{selected.username}</h3><Field label={tr('Role', 'តួនាទី')}><select name="role" defaultValue={selected.role}>{['MANAGER', 'CASHIER', 'STOCK_KEEPER', 'CUSTOMER'].map((role) => <option key={role} value={role}>{statusName(role)}</option>)}</select></Field>
-      <div className="field-group">{permissions.map((permission) => <Field key={permission} label={statusName(permission)}><select name={permission} defaultValue={String(selected.permissions[permission] ?? '')}><option value="">{tr('Role default', 'លំនាំដើមតួនាទី')}</option><option value="true">{tr('Allow', 'អនុញ្ញាត')}</option><option value="false">{tr('Deny', 'បដិសេធ')}</option></select></Field>)}</div>
-      <div className="button-row"><button className="button primary" disabled={busy}>{tr('Save permissions', 'រក្សាទុកសិទ្ធិ')}</button><button type="button" className="button secondary" onClick={() => setSelected(undefined)}>{tr('Cancel', 'បោះបង់')}</button></div></form>}
+    {adding && <form className="panel staff-form form-stack" onSubmit={create}>
+      <h3>{tr('New staff account', 'គណនីបុគ្គលិកថ្មី')}</h3>
+      <div className="field-group">
+        <Field label={tr('First name', 'នាមខ្លួន')}><input name="first_name" maxLength={150} autoComplete="off" /></Field>
+        <Field label={tr('Last name', 'នាមត្រកូល')}><input name="last_name" maxLength={150} autoComplete="off" /></Field>
+        <Field label={tr('Username', 'ឈ្មោះអ្នកប្រើ')}><input name="username" required maxLength={150} autoComplete="off" autoCapitalize="none" spellCheck={false} /></Field>
+        <Field label={tr('Email (optional)', 'អ៊ីមែល (មិនបង្ខំ)')}><input name="email" type="email" maxLength={254} autoComplete="off" /></Field>
+        <Field label={tr('Role', 'តួនាទី')}><select name="role" required defaultValue="CASHIER">{staffRoles.map((role) => <option key={role} value={role}>{statusName(role)}</option>)}</select></Field>
+        <PasswordField label={tr('First password', 'ពាក្យសម្ងាត់ដំបូង')} autoComplete="new-password" rules />
+      </div>
+      <details><summary>{tr('Change single permissions', 'ប្តូរសិទ្ធិនីមួយៗ')}</summary>{permissionFields()}</details>
+      <p className="muted">{tr('Give the first password to the person directly. They can change it with “Forgot password?” once an email is on the account.', 'ផ្តល់ពាក្យសម្ងាត់ដំបូងទៅបុគ្គលនោះដោយផ្ទាល់។ គេអាចប្តូរវាដោយប្រើ «ភ្លេចពាក្យសម្ងាត់?» នៅពេលគណនីមានអ៊ីមែល។')}</p>
+      <div className="button-row"><button className="button primary" disabled={busy}>{busy ? tr('Creating…', 'កំពុងបង្កើត…') : tr('Create account', 'បង្កើតគណនី')}</button><button type="button" className="button secondary" onClick={() => setAdding(false)}>{tr('Cancel', 'បោះបង់')}</button></div>
+    </form>}
+    <div className="auth-switch staff-view" role="group" aria-label={tr('Accounts shown', 'គណនីដែលបង្ហាញ')}>
+      <button type="button" aria-pressed={view === 'staff'} onClick={() => { setView('staff'); setSelected(undefined); }}>{tr('Staff', 'បុគ្គលិក')}</button>
+      <button type="button" aria-pressed={view === 'customers'} onClick={() => { setView('customers'); setSelected(undefined); }}>{tr('Customer accounts', 'គណនីអតិថិជន')}</button>
+    </div>
+    <State loading={staff.loading} error={staff.error} empty={!staff.data.length} />
+    <DataTable heading={[tr('Person', 'បុគ្គល'), tr('Role', 'តួនាទី'), tr('Status', 'ស្ថានភាព'), tr('Last sign-in', 'ចូលចុងក្រោយ'), tr('Edit', 'កែសម្រួល')]} items={staff.data.map((entry) => ({ id: entry.id, values: [
+      <span className="staff-person"><strong>{[entry.first_name, entry.last_name].filter(Boolean).join(' ') || entry.username}</strong><small>{entry.username}</small></span>,
+      statusName(entry.role), entry.is_active ? tr('Active', 'សកម្ម') : tr('Disabled', 'បានបិទ'), lastSeen(entry.last_login),
+      <button className="plain-button" onClick={() => { setSelected(entry); setAdding(false); setProblem(''); }}>{view === 'staff' ? tr('Edit', 'កែសម្រួល') : tr('Change role', 'ប្តូរតួនាទី')}</button>] }))} />
+    {selected && <form className="panel staff-form form-stack" key={selected.id} onSubmit={save}><h3>{selected.username}</h3>
+      <div className="field-group">
+        <Field label={tr('Role', 'តួនាទី')}><select name="role" defaultValue={selected.role}>{[...staffRoles, 'CUSTOMER'].map((role) => <option key={role} value={role}>{statusName(role)}</option>)}</select></Field>
+        <Field label={tr('Sign-in', 'ការចូល')}><select name="is_active" defaultValue={String(selected.is_active)}><option value="true">{tr('Allowed', 'អនុញ្ញាត')}</option><option value="false">{tr('Disabled (signs them out)', 'បានបិទ (ចាកចេញភ្លាម)')}</option></select></Field>
+      </div>
+      {permissionFields(selected.permissions)}
+      <div className="button-row"><button className="button primary" disabled={busy}>{tr('Save access', 'រក្សាទុកការចូលប្រើ')}</button><button type="button" className="button secondary" onClick={() => setSelected(undefined)}>{tr('Cancel', 'បោះបង់')}</button></div></form>}
   </section>;
 }
 

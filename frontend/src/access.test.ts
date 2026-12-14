@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { User } from './api';
-import { adminSections, has, statusTone } from './access';
+import { adminSections, has, nextPath, staffHome, statusTone } from './access';
 
 const staff = (role: string, permissions?: Record<string, boolean>): User => ({ id: 1, username: role.toLowerCase(), email: '', role, permissions });
 
@@ -44,5 +44,29 @@ describe('statusTone', () => {
     expect(statusTone('PENDING')).toBe('wait');
     expect(statusTone('SHIPPED')).toBe('info');
     expect(statusTone(undefined)).toBe('info');
+  });
+});
+
+describe('nextPath', () => {
+  it('accepts only listed pages after sign-in', () => {
+    expect(nextPath('/checkout', 'customer')).toBe('/checkout');
+    expect(nextPath('/orders/42', 'customer')).toBe('/orders/42');
+    expect(nextPath('/pos', 'staff')).toBe('/pos');
+    expect(nextPath('/admin', 'customer')).toBe('/admin');
+  });
+  it('refuses other sites, scripts and unlisted pages', () => {
+    for (const next of ['https://evil.example/', '//evil.example/pos', '/\\evil.example', 'javascript:alert(1)', '/orders/1/../../admin?x', '/orders/abc', '/checkout?next=//evil', '']) {
+      expect(nextPath(next, 'customer')).toBe(undefined);
+    }
+    expect(nextPath(null, 'staff')).toBe(undefined);
+    expect(nextPath('/checkout', 'staff')).toBe(undefined);
+  });
+});
+
+describe('staffHome', () => {
+  it('sends sellers to the POS and everyone else to the admin', () => {
+    expect(staffHome(staff('CASHIER', { create_pos: true }))).toBe('/pos');
+    expect(staffHome(staff('STOCK_KEEPER', { create_pos: false }))).toBe('/admin');
+    expect(staffHome(null)).toBe('/admin');
   });
 });

@@ -1,5 +1,5 @@
 export type User = { id: number; username: string; email: string; first_name?: string; last_name?: string; role: string; language?: string; is_staff?: boolean; phone?: string; permissions?: Record<string, boolean> };
-export type Session = { token: string; user: User };
+export type Session = { user: User };
 export type Variant = {
   id: number; sku: string; price: string; color: string; storage: string; ram: string; available: number;
   condition: string; currency?: string; warranty_months?: number; warranty_terms?: string; track_serial?: boolean; product?: number; name?: string;
@@ -24,11 +24,32 @@ export type OrderTimelineEvent = { id: string; event: string; occurred_at: strin
 export type Shift = { id: number; register: string; currency: string; opening_float: string; closing_count?: string; expected_count?: string; discrepancy?: string; opened_at: string; closed_at?: string; reviewed_at?: string; review_note?: string };
 
 const prefix = '/api/v1/';
-export const getToken = () => sessionStorage.getItem('smcs.token');
-export function setToken(token: string | null) {
-  if (token) sessionStorage.setItem('smcs.token', token);
-  else sessionStorage.removeItem('smcs.token');
+// Sign-in uses an HttpOnly session cookie (ADR-0003): page scripts never see a sign-in secret.
+// Unsafe requests send the CSRF cookie's value back in a header, which another site cannot read or set.
+export const SIGNED_OUT = 'smcs:signed-out';
+const safeMethods = ['GET', 'HEAD', 'OPTIONS'];
+
+export function cookieValue(name: string, cookies: string): string {
+  for (const part of cookies.split(';')) {
+    const [key, ...value] = part.trim().split('=');
+    if (key === name) return decodeURIComponent(value.join('='));
+  }
+  return '';
 }
+
+let csrfRequest: Promise<string> | undefined;
+async function csrfToken(refresh = false): Promise<string> {
+  const saved = cookieValue('csrftoken', document.cookie);
+  if (saved && !refresh) return saved;
+  csrfRequest ??= fetch(prefix + 'auth/csrf/', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    .then((response) => response.json())
+    .then((data: { csrf_token: string }) => data.csrf_token)
+    .finally(() => { csrfRequest = undefined; });
+  return csrfRequest;
+}
+
+export const isCsrfFailure = (status: number, data: unknown) =>
+  status === 403 && typeof data === 'object' && data !== null && String((data as { detail?: unknown }).detail ?? '').startsWith('CSRF Failed');
 
 export function errorText(data: unknown): string {
   if (typeof data === 'string') return data;
@@ -54,11 +75,20 @@ export async function api<T>(path: string, options: RequestInit & { json?: unkno
   const headers = new Headers(request.headers);
   headers.set('Accept', 'application/json');
   if (json !== undefined) headers.set('Content-Type', 'application/json');
-  const token = getToken();
-  if (token) headers.set('Authorization', 'Token ' + token);
-  const result = await fetch(prefix + path, { ...request, method, headers, credentials: 'same-origin', body: json === undefined ? request.body : JSON.stringify(json) });
-  const data = await result.json().catch(() => undefined);
-  if (!result.ok) throw new ApiError(result.status, data);
+  const body = json === undefined ? request.body : JSON.stringify(json);
+  const send = async (refresh = false) => {
+    if (!safeMethods.includes(method)) headers.set('X-CSRFToken', await csrfToken(refresh));
+    const response = await fetch(prefix + path, { ...request, method, headers, credentials: 'same-origin', body });
+    return { response, data: await response.json().catch(() => undefined) as unknown };
+  };
+  let { response, data } = await send();
+  // The CSRF cookie can be missing or replaced (another tab signed in). Fetch a fresh one and try once more.
+  if (isCsrfFailure(response.status, data)) ({ response, data } = await send(true));
+  if (!response.ok) {
+    // A 401 outside sign-in means the session ended (idle or lifetime limit, password reset, account disabled).
+    if (response.status === 401 && !path.startsWith('auth/')) window.dispatchEvent(new Event(SIGNED_OUT));
+    throw new ApiError(response.status, data);
+  }
   return data as T;
 }
 

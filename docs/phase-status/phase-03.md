@@ -1,7 +1,7 @@
 # Phase 03 gate report: repository, development environment and CI foundation
 
 **Date:** 2026-12-14
-**Branch:** `phase/03-foundation` (from baseline commit `523beff` on `main`). The Phase 03 changes are **not committed** yet.
+**Branch:** `phase/03-foundation` (from baseline commit `523beff` on `main`). Committed as `0dcf293` on 2026-12-14; not merged into `main` yet.
 **Status:** Local checks pass (§4). Migrations also ran on the local MySQL 8.0 server (§4a). Two items are configured but **NOT RUN** locally because the owner chose CI only and Docker is not installed: frontend lint and unit tests under the real tools, and the Compose stack. CI has not run yet because the repository has no remote (§5, §7).
 
 ## 1 Objective and requirement IDs

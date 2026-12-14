@@ -68,7 +68,6 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
-    "rest_framework.authtoken",
     "drf_spectacular",
     "commerce",
     "operations",
@@ -137,7 +136,7 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": ["commerce.access.ExpiringTokenAuthentication"],
+    "DEFAULT_AUTHENTICATION_CLASSES": ["commerce.sessions.AppSessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 24,
@@ -157,9 +156,22 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "DeviceUnitStatus": "commerce.models.DeviceUnit.Status",
         "SerializedStockCountStatus": "commerce.models.SerializedStockCount.Status",
+        "RoleEnum": "commerce.models.User.Role",
+        "StaffRole": "commerce.account_views.STAFF_ROLE_CHOICES",
     },
 }
-AUTH_TOKEN_HOURS = env_positive_int("AUTH_TOKEN_HOURS", "12")
+
+# Cookie sessions (ADR-0003). Staff: idle timeout and absolute lifetime. Customers: fixed lifetime.
+SMCS_STAFF_IDLE_MINUTES = env_positive_int("SMCS_STAFF_IDLE_MINUTES", "30")
+SMCS_STAFF_SESSION_HOURS = env_positive_int("SMCS_STAFF_SESSION_HOURS", "12")
+SMCS_CUSTOMER_SESSION_DAYS = env_positive_int("SMCS_CUSTOMER_SESSION_DAYS", "14")
+SMCS_LOGIN_FAILURE_LIMIT = env_positive_int("SMCS_LOGIN_FAILURE_LIMIT", "5")
+SMCS_LOGIN_FAILURE_MINUTES = env_positive_int("SMCS_LOGIN_FAILURE_MINUTES", "15")
+SESSION_COOKIE_AGE = SMCS_CUSTOMER_SESSION_DAYS * 24 * 3600
+SESSION_COOKIE_NAME = "smcs_session"  # The name in docs/api/README.md.
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
 PASSWORD_RESET_TIMEOUT = env_positive_int("DJANGO_PASSWORD_RESET_TIMEOUT", "1800")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "SMCS <noreply@localhost>")
 EMAIL_BACKEND = os.environ.get("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")

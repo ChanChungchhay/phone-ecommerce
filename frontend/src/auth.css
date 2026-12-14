@@ -1,0 +1,65 @@
+/* Sign-in, registration, recovery and staff sign-in (Phase 04). Uses the theme tokens from base.css. */
+.auth-page { display: grid; justify-items: center; }
+.auth-shell {
+  --auth-tint: var(--accent);
+  width: min(100%, 980px); display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
+  background: var(--panel); border: 1px solid var(--line); border-radius: calc(var(--radius) + 6px); overflow: hidden;
+  box-shadow: 0 24px 60px -32px color-mix(in srgb, var(--auth-tint) 45%, transparent);
+}
+.auth-shell[data-variant='staff'] { --auth-tint: var(--positive); }
+.auth-aside {
+  display: grid; align-content: start; gap: 16px; padding: clamp(22px, 4vw, 44px);
+  background:
+    radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--auth-tint) 26%, transparent), transparent 62%),
+    linear-gradient(160deg, color-mix(in srgb, var(--auth-tint) 10%, var(--raised)), var(--raised));
+  border-right: 1px solid var(--line);
+}
+.auth-aside h2 { font-size: clamp(1.45rem, 2.6vw, 2rem); line-height: 1.2; letter-spacing: -.01em; }
+.auth-aside > p { color: var(--muted); }
+.auth-eyebrow {
+  display: inline-flex; align-items: center; gap: 8px; justify-self: start; padding: 6px 12px; border-radius: 999px;
+  font-size: .82rem; font-weight: 600; color: var(--auth-tint);
+  background: color-mix(in srgb, var(--auth-tint) 14%, transparent); border: 1px solid color-mix(in srgb, var(--auth-tint) 35%, transparent);
+}
+.auth-points { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; }
+.auth-points li { display: flex; align-items: start; gap: 12px; }
+.auth-points svg {
+  flex: none; box-sizing: content-box; padding: 8px; border-radius: 10px; color: var(--auth-tint);
+  background: color-mix(in srgb, var(--auth-tint) 14%, var(--panel));
+}
+.auth-points span { padding-top: 6px; }
+.auth-aside-footer { margin-top: auto; padding-top: 18px; border-top: 1px solid var(--line); }
+.auth-main { display: grid; align-content: start; gap: 18px; padding: clamp(22px, 4vw, 44px); }
+.auth-main .page-heading { margin-bottom: 0; }
+.auth-main h1 { font-size: clamp(1.5rem, 2.4vw, 1.9rem); }
+.auth-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); }
+.auth-switch button { min-height: 40px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 600; }
+.auth-switch button[aria-pressed='true'] { background: var(--panel); color: var(--ink); box-shadow: 0 1px 0 var(--line), 0 4px 14px -8px rgb(0 0 0 / .5); }
+.auth-switch button:hover:not([aria-pressed='true']) { color: var(--ink); }
+.password-input { position: relative; }
+.password-input input { padding-right: 52px; }
+.password-input .icon-button { position: absolute; top: 0; right: 0; height: 100%; min-height: 0; color: var(--muted); border-radius: 0 8px 8px 0; }
+.field-hint { color: var(--muted); font-size: .82rem; }
+.auth-forgot { justify-self: end; margin-top: -8px; }
+.auth-sent { display: grid; justify-items: start; gap: 14px; padding: 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); }
+.auth-sent svg { color: var(--positive); }
+.auth-note { display: flex; align-items: start; gap: 8px; font-size: .86rem; }
+.auth-note svg { flex: none; margin-top: 3px; }
+@media (max-width: 800px) {
+  .auth-shell { grid-template-columns: 1fr; }
+  .auth-aside { border-right: 0; border-bottom: 1px solid var(--line); }
+  .auth-main { order: -1; }
+  .auth-points { display: none; }
+  .auth-aside > p { display: none; }
+}
+
+/* Staff administration (admin → Staff). */
+.staff-view { max-width: 420px; }
+.staff-form .field-group { align-items: start; }
+.staff-form { background: var(--raised); }
+.staff-form details > summary { cursor: pointer; color: var(--accent); font-weight: 600; min-height: 32px; }
+.staff-form details[open] > summary { margin-bottom: 12px; }
+.staff-permissions { margin: 0; padding: 0; border: 0; }
+.staff-permissions legend { grid-column: 1 / -1; margin-bottom: 4px; }
+.staff-person { display: grid; gap: 2px; }
+.staff-person small { color: var(--muted); }

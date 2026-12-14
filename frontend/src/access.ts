@@ -38,3 +38,17 @@ export function statusTone(value: string | undefined): 'good' | 'wait' | 'bad' |
   if (['PENDING', 'UNPAID', 'REVIEW', 'UNFULFILLED', 'RETRY'].includes(value)) return 'wait';
   return 'info';
 }
+
+/**
+ * Where to go after signing in. Only pages on this list are accepted, so a crafted ?next= link
+ * cannot send someone to another site or an unexpected page.
+ */
+export function nextPath(next: string | null, audience: 'customer' | 'staff'): string | undefined {
+  if (!next) return undefined;
+  if (next === '/pos' || next === '/admin') return next;
+  if (audience === 'customer' && (next === '/checkout' || /^\/orders\/[0-9]+$/.test(next))) return next;
+  return undefined;
+}
+
+/** The first workspace page for a staff member: the POS for those who sell, otherwise the admin. */
+export const staffHome = (user: User | null) => has(user, 'create_pos') ? '/pos' : '/admin';

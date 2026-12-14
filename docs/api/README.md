@@ -22,6 +22,8 @@
 | Webhooks | `/webhooks/payments/{provider}` has no session and no CSRF; each provider adapter authenticates the request (signature, shared secret or IP allow-list as the provider documents). |
 | CORS | None in production (same origin). Development uses the Vite proxy. |
 
+**Built in Phase 04** (see [ADR-0003](../architecture/adr/ADR-0003-session-authentication.md#phase-04-outcome)): the cookie, CSRF header and session lifetimes above are in place. The paths end in a slash like every other route (`/api/v1/auth/csrf/`), and `GET /api/v1/auth/session/` returns `{"user": …}` or `{"user": null}` for app start-up. Not yet in the contract's format: errors still use DRF's `{"detail": "…"}` body (for example `403 {"detail": "CSRF Failed: …"}` and `401` with `WWW-Authenticate: Session`), not the `CSRF_FAILED` / `UNAUTHENTICATED` problem codes. Sign-in rate limits are per address (30/hour) plus a per-account lock after 5 failures in 15 minutes.
+
 ## Request and response format
 
 - JSON only (`application/json; charset=utf-8`), field names in `snake_case`.

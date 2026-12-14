@@ -106,6 +106,7 @@ class RedactionTests(SimpleTestCase):
             "reset sent to shopper@example.test": "reset sent to [EMAIL]",
             "DJANGO_SECRET_KEY=abcdef0123456789": "DJANGO_SECRET_KEY=[REDACTED]",
             "pickup_code: 482913": "pickup_code: [REDACTED]",
+            "smcs_session=k2l9x8w7v6u5t4s3; csrftoken=q1w2e3r4": "smcs_session=[REDACTED]; csrftoken=[REDACTED]",
             "order SMCS-2199 paid 97.00 USD": "order SMCS-2199 paid 97.00 USD",
         }
         for raw, expected in cases.items():

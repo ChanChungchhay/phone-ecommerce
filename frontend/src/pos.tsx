@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type R
 import { ArrowUpRight, Banknote, CheckCircle2, Minus, Plus, Printer, QrCode, ScanLine, ShoppingBag, Trash2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { has } from './access';
-import { amount, api, getToken, isEmployee, label, listAll, newKey, productImage, totalOf, type CartLine, type Order, type Shift } from './api';
+import { amount, api, isEmployee, label, listAll, newKey, productImage, totalOf, type CartLine, type Order, type Shift } from './api';
 import { useStore } from './store';
 import { Empty, ErrorBox, Field, PageTitle } from './ui';
 
@@ -11,7 +11,7 @@ export { has } from './access';
 export function StaffGate({ children, page }: { children: ReactNode; page: 'pos' | 'admin' }) {
   const { session, user, tr } = useStore();
   if (session) return <div className="wrap page"><p role="status">{tr('Loading session…', 'កំពុងផ្ទុក…')}</p></div>;
-  if (!isEmployee(user)) return <div className="wrap page"><PageTitle>{page === 'pos' ? 'POS' : tr('Store admin', 'គ្រប់គ្រងហាង')}</PageTitle><Empty to={getToken() ? '/account' : '/account?next=/' + page} action={getToken() ? tr('My account', 'គណនីរបស់ខ្ញុំ') : tr('Sign in', 'ចូលគណនី')}>{tr('A staff account is required.', 'ត្រូវការគណនីបុគ្គលិក។')}</Empty></div>;
+  if (!isEmployee(user)) return <div className="wrap page"><PageTitle>{page === 'pos' ? 'POS' : tr('Store admin', 'គ្រប់គ្រងហាង')}</PageTitle><Empty to={user ? '/account' : '/staff/sign-in?next=/' + page} action={user ? tr('My account', 'គណនីរបស់ខ្ញុំ') : tr('Staff sign-in', 'ចូលសម្រាប់បុគ្គលិក')}>{user ? tr('This page needs a staff account.', 'ទំព័រនេះត្រូវការគណនីបុគ្គលិក។') : tr('Sign in with your staff account to continue.', 'សូមចូលដោយគណនីបុគ្គលិករបស់អ្នក ដើម្បីបន្ត។')}</Empty></div>;
   return <>{children}</>;
 }
 

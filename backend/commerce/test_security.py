@@ -9,7 +9,6 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.management import CommandError, call_command
 from django.core.management.utils import get_random_secret_key
 from django.test import SimpleTestCase, TestCase, override_settings
-from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from .models import Order, User
@@ -65,7 +64,11 @@ class IdentitySecurityTests(TestCase):
     @override_settings(STOREFRONT_ORIGIN="https://shop.example.test")
     @patch("commerce.account_views.send_mail")
     def test_recovery_fragment_credentials_reset_and_revoke_sessions(self, send_mail):
-        old_session = Token.objects.create(user=self.user)
+        # Phase 04: sessions are cookies. A device signed in before the reset must be signed out by it.
+        other_device = APIClient()
+        signed_in = other_device.post("/api/v1/auth/login/", {"username": self.user.email, "password": "Example-Antler-934"}, format="json")
+        self.assertEqual(signed_in.status_code, 200)
+        self.assertEqual(other_device.get("/api/v1/auth/me/").status_code, 200)
         client = APIClient()
         response = client.post("/api/v1/auth/recovery/", {"email": self.user.email}, format="json")
         self.assertEqual(response.status_code, 200)
@@ -77,18 +80,18 @@ class IdentitySecurityTests(TestCase):
         self.assertEqual(set(credentials), {"uid", "token"})
         response = client.post("/api/v1/auth/reset/", {**credentials, "password": "Example-Raptor-208"}, format="json")
         self.assertEqual(response.status_code, 204)
-        self.assertFalse(Token.objects.filter(pk=old_session.pk).exists())
+        self.assertEqual(other_device.get("/api/v1/auth/me/").status_code, 401)
         replay = client.post("/api/v1/auth/reset/", {**credentials, "password": "Example-Seafoam-304"}, format="json")
         self.assertEqual(replay.status_code, 400)
         rejected = client.post("/api/v1/auth/login/", {"username": self.user.email, "password": "Example-Antler-934"}, format="json")
         self.assertEqual(rejected.status_code, 401)
 
-    def test_login_token_and_authenticated_profile_are_not_cacheable(self):
+    def test_login_session_and_authenticated_profile_are_not_cacheable(self):
         client = APIClient()
         response = client.post("/api/v1/auth/login/", {"username": self.user.email, "password": "Example-Antler-934"}, format="json")
         self.assertEqual(response.status_code, 200)
         self.assertIn("no-store", response.headers["Cache-Control"])
-        client.credentials(HTTP_AUTHORIZATION=f"Token {response.json()['token']}")
+        self.assertNotIn("token", response.json())
         profile = client.get("/api/v1/auth/me/")
         self.assertEqual(profile.status_code, 200)
         self.assertIn("no-store", profile.headers["Cache-Control"])

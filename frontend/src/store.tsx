@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { amount, api, ApiError, getToken, listAll, setToken, type CartLine, type Product, type User, type Variant } from './api';
+import { amount, api, listAll, SIGNED_OUT, type CartLine, type Product, type User, type Variant } from './api';
 
 export type DisplayCurrency = 'actual' | 'USD' | 'KHR';
 export const demoKhrPerUsd = 4100;
@@ -38,14 +38,23 @@ function useStoreValue() {
     finally { setLoading(false); }
   }, []);
   const getSession = useCallback(async () => {
-    try { setUser(getToken() ? await api<User>('auth/me/') : null); }
-    catch (error) {
-      if (error instanceof ApiError && [401, 403].includes(error.status)) setToken(null);
-      setUser(null);
-    }
+    // Sign-in tokens from versions before Phase 04 are no longer used; remove any left in this tab.
+    sessionStorage.removeItem('smcs.token');
+    // One request tells the app who is signed in on this device and sets the CSRF cookie.
+    try { setUser((await api<{ user: User | null }>('auth/session/')).user); }
+    catch { setUser(null); }
     finally { setSession(false); }
   }, []);
   useEffect(() => { void refresh(); void getSession(); }, [refresh, getSession]);
+  useEffect(() => {
+    if (!user) return;
+    const ended = () => {
+      setUser(null);
+      setNotice(lang === 'km' ? 'វគ្គរបស់អ្នកបានបញ្ចប់។ សូមចូលម្តងទៀត។' : 'Your session has ended. Please sign in again.');
+    };
+    window.addEventListener(SIGNED_OUT, ended);
+    return () => window.removeEventListener(SIGNED_OUT, ended);
+  }, [user, lang]);
   useEffect(() => {
     const request = new AbortController();
     api<{ mock_khqr_enabled: boolean }>('capabilities/', { signal: request.signal })
