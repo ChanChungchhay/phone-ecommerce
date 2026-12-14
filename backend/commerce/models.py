@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 
 
@@ -52,6 +52,31 @@ class Category(models.Model):
         return self.name
 
 
+class SpecDefinition(models.Model):
+    """A specification the catalog may record, with bilingual labels. Product values are keyed by `key`.
+
+    A value of null means "not stated" and is shown as such; a missing key means the spec was not entered.
+    """
+
+    class Kind(models.TextChoices):
+        TEXT = "TEXT", "Text"
+        NUMBER = "NUMBER", "Number"
+        BOOLEAN = "BOOLEAN", "Yes or no"
+
+    key = models.CharField(max_length=40, unique=True, validators=[RegexValidator(r"^[a-z][a-z0-9_]*$", "Use lowercase letters, digits and _.")])
+    label = models.CharField(max_length=80)
+    label_km = models.CharField(max_length=80, blank=True)
+    kind = models.CharField(max_length=8, choices=Kind.choices, default=Kind.TEXT)
+    unit = models.CharField(max_length=20, blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "key"]
+
+    def __str__(self):
+        return self.key
+
+
 class Product(models.Model):
     title = models.CharField(max_length=180)
     title_km = models.CharField(max_length=180, blank=True)
@@ -65,8 +90,15 @@ class Product(models.Model):
     compatible_products = models.ManyToManyField("self", symmetrical=False, blank=True)
     feature = models.CharField(max_length=60, blank=True)
     published = models.BooleanField(default=False, db_index=True)
+    # Archived products keep their history (orders, stock) but are never shown or sold again until restored.
+    archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(archived_at__isnull=True) | models.Q(published=False), name="product_archived_unpublished"),
+        ]
 
     def __str__(self):
         return self.title
@@ -97,6 +129,8 @@ class Variant(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(price__gte=0), name="variant_price_nonnegative"),
             models.CheckConstraint(condition=models.Q(cost__gte=0), name="variant_cost_nonnegative"),
+            # One variant per configuration of a product (AT-BR06-1). Used phones are listed per unit (D-31), not per variant.
+            models.UniqueConstraint(fields=["product", "condition", "storage", "ram", "color"], name="variant_attributes_unique"),
         ]
 
     def __str__(self):

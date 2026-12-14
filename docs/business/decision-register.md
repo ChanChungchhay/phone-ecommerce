@@ -2,9 +2,9 @@
 
 **Phase:** 00 — Business analysis
 **Prepared:** 13 December 2026
-**Summary:** 47 decisions · **2 Approved** · 38 Proposed · 7 Blocked
+**Summary:** 47 decisions · **4 Approved** · 36 Proposed · 7 Blocked
 
-Two decisions are approved: D-46 and D-47, by the owner's written answers at the start of Phase 03 on 14 December 2026 (quoted in [phase-03.md](../phase-status/phase-03.md#2-owner-decisions)). No signed approval exists for the others, so their approval fields are empty. Development may proceed on a **Proposed** default, but nothing that depends on a Proposed or Blocked decision may go live until the approval fields are completed.
+Four decisions are approved: D-46 and D-47, by the owner's written answers at the start of Phase 03 on 14 December 2026 (quoted in [phase-03.md](../phase-status/phase-03.md#2-owner-decisions)), and D-10 (with a change) and D-31, by the owner's written answers at the start of Phase 05 on the same day (quoted in [phase-05.md](../phase-status/phase-05.md#2-owner-decisions)). No signed approval exists for the others, so their approval fields are empty. Development may proceed on a **Proposed** default, but nothing that depends on a Proposed or Blocked decision may go live until the approval fields are completed.
 
 ## Status definitions
 
@@ -45,7 +45,7 @@ Fill in the last three fields of the decision (Approved by, Date, Evidence), cha
 
 | ID | Decision | Proposed development default | Approver | Status | Needed by | Affects | Approved by | Date | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D-10 | Accepted currencies and SKU price currency | Prices set in USD per SKU. Each order and payment has one currency. KHR pricing per SKU not enabled. | O, A | Proposed | Phase 05 | BR-04, BR-28 | | | |
+| D-10 | Accepted currencies and SKU price currency | Prices set in USD per SKU. Each order and payment has one currency. KHR pricing per SKU not enabled. | O, A | Approved | Phase 05 | BR-04, BR-28 | Owner (accountant not yet consulted) | 2026-12-14 | Approved value differs from the proposal: each SKU has one price currency, **USD or KHR**, set per item; each order and payment still has one currency, so a bag or sale cannot mix them. Owner's written answer "USD or KHR per item", development chat, recorded in [phase-05.md](../phase-status/phase-05.md#2-owner-decisions) |
 | D-11 | Base and reporting currency | Reports grouped by transaction currency (USD and KHR separately). No converted totals. | O, A | Proposed | Phase 14 | BR-04, BR-28 | | | |
 | D-12 | Exchange-rate source, update and display | Owner-entered rate, versioned with effective time; used only for a labeled KHR display estimate. Orders that use a conversion store the rate snapshot. | O, A | Proposed | Phase 07 | BR-04 | | | |
 | D-13 | Rounding rules | Store money as DECIMAL. USD to 0.01, half-up. KHR as whole riel; cash KHR amounts rounded to the nearest 100 riel. Rounding applied once at the total, recorded on the order. | O, A | Proposed | Phase 08 | BR-04, BR-18, BR-26 | | | |
@@ -71,7 +71,7 @@ Fill in the last three fields of the decision (Approved by, Date, Evidence), cha
 | D-28 | Refund methods, approval and evidence | Refund to the original method where possible; cash refunds from an open shift; provider refunds only via a verified adapter capability; otherwise owner-approved manual bank refund with evidence. Approval thresholds per D-06. | O | Proposed | Phase 13 | BR-20, BR-26 | | | |
 | D-29 | Warranty coverage, exclusions and start date | Terms configured per product with a snapshot on each warranty record; seeded terms labeled "demo term". Start date = handover to the customer (Q-09). | O, L | Proposed | Phase 05 (terms fields), Phase 13 | BR-06, BR-21 | | | |
 | D-30 | Online discounts and promotion banners in V1 | Online discounts are admin-set sale prices on variants only; no coupons. Banners are content and never change prices (Q-04, Q-05). | O | Proposed | Phase 08 | BR-12, BR-13 | | | |
-| D-31 | Used device listing model | Each used phone is listed as an individual unit with its own photos, grade and battery health; reservation fixes that unit at checkout. | O | Proposed | Phase 05 | BR-03, BR-07, BR-09 | | | |
+| D-31 | Used device listing model | Each used phone is listed as an individual unit with its own photos, grade and battery health; reservation fixes that unit at checkout. | O | Approved | Phase 05 | BR-03, BR-07, BR-09 | Owner | 2026-12-14 | Owner's written answer "Each phone separately", development chat, recorded in [phase-05.md](../phase-status/phase-05.md#2-owner-decisions). As built: a used variant lists its available units, and checkout reserves the unit the customer picked |
 | D-32 | Best-seller and featured merchandising | "Best sellers" appears only when recorded sales exist over a configurable window (default 30 days) with at least 5 units sold; otherwise a manually curated "Featured" section is shown. | O | Proposed | Phase 07 | BR-12 | | | |
 | D-33 | Late payment after reservation release | Exception queue; manager checks availability; owner authorizes re-reservation if available, otherwise refund via approved process. | O | Proposed | Phase 09 | BR-09, BR-24 | | | |
 

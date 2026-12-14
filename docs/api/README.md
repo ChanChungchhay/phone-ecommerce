@@ -70,6 +70,32 @@ The same resource can have several DTOs. Fields a caller may not see are **omitt
 | Staff notes, repair notes | no | yes | staff |
 | Payment provider payloads | no | redacted | `payments.exception_resolve` |
 
+## Catalog (as built in Phase 05)
+
+The sections above describe the target contract. The catalog endpoints in the current build work like this (paths under `/api/v1/`):
+
+| Endpoint | Who | What |
+| --- | --- | --- |
+| `GET catalog/products/`, `GET catalog/products/{slug}/` | anyone | Published, not archived products with at least one active variant. Filters: `search`, `brand`, `category`, `condition` (`NEW`, `USED`), `min_price`, `max_price`, `feature`, `spec`; `ordering` is one of `price`, `-price`, `-created_at`, `title`, `-title`, `best_sellers`, with the product ID as tie-breaker so pages are stable. |
+| `GET catalog/metadata/` | anyone | Brands, categories and specification definitions (`key`, `label`, `label_km`, `kind`, `unit`, `position`). |
+| `GET catalog/variants/{id}/units/` | anyone | Available used units of a published used variant: grade, battery health (`null` = unknown), photos, warranty. No serial number or IMEI. |
+| `GET/POST admin/products/`, `GET/PATCH admin/products/{slug}/` | `manage_catalog` | Create and edit products with their variants in one request. Lists show current products; `?archived=true` lists the archive. `cost` is read and written only with `see_cost`. |
+| `GET/POST admin/brands/`, `admin/categories/`, `admin/spec-definitions/`; `PATCH …/{slug or key}/` | `manage_catalog` | Reference data. Names and labels can change; slugs and keys cannot. A spec's `kind` cannot change while products use it. There is no delete. |
+| `POST admin/media/images/` | `manage_catalog` (or `receive_purchase` for device photos) | One JPEG, PNG or WebP up to 4 MB and 12 megapixels. The server re-encodes it to WebP under a random name and strips metadata; the uploaded file name is never used. |
+
+Rules enforced on save:
+
+- **SKU:** letters, digits, `.`, `-`, `_`; stored upper-case; unique across the catalog (database constraint).
+- **Variants:** one per configuration: condition, storage, RAM and colour are unique per product (database constraint, and a case-insensitive check with a clear message). Price above zero; KHR amounts are whole riel. Variants are turned off (`active: false`), not deleted.
+- **Currency (D-10):** each variant is priced in USD or KHR; the active variants of a product share one currency, and an order cannot mix currencies.
+- **Specifications:** an object keyed by definition `key`. Values must match the definition's kind (text up to 200 characters, number, or true/false). `null` means the maker does not state it; the shop shows it as "Unknown". Unknown keys are rejected.
+- **Photos:** uploaded catalog photos, `/images/…` paths or HTTPS URLs; each at most once; up to 15. The list order is the display order.
+- **Compatibility:** `compatible_products` lists product slugs explicitly; a product cannot list itself. Public responses only include compatible products that are published and not archived.
+- **Publishing:** a published product needs at least one photo and at least one active variant priced above zero, all in one currency. Failures return `400` with the reasons under `published`.
+- **Archive:** `{"archived": true}` unpublishes the product and hides it from the shop, POS and checkout while keeping its orders, stock and history; `{"archived": false}` restores it as a draft. Both are audited (`CATALOG_ARCHIVED`, `CATALOG_RESTORED`). The database refuses a row that is both archived and published.
+
+Known gaps against the target contract: money is still a decimal string with a separate `currency` field rather than a money object; the public catalog returns each variant's exact `available` count instead of a stock label (stock exposure belongs to Phase 06); and lists use Django REST framework page-number pages of 24 (`?page=`), returning `{count, next, previous, results}`, with no `page_size` parameter yet.
+
 ## Idempotency
 
 Unsafe operations that create money, stock or document effects require an `Idempotency-Key` header. They are marked in the OpenAPI file with `x-idempotency-scope`; the scopes and retention are listed in [transactions.md §3](../architecture/transactions.md#3-idempotency).

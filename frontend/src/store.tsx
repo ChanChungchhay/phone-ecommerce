@@ -76,6 +76,13 @@ function useStoreValue() {
     const matching = cart.filter((line) => line.variant.id === variant.id);
     const existing = matching.find((line) => line.unitId === unitId);
     if (unitId && existing) { setNotice(tr('This device is already in your bag.', 'ឧបករណ៍នេះនៅក្នុងកន្ត្រករបស់អ្នករួចហើយ។')); return; }
+    // D-10: each item is priced in USD or KHR, and one order uses one currency.
+    const bagCurrency = cart[0]?.variant.currency || 'USD';
+    if (cart.length && (variant.currency || 'USD') !== bagCurrency) {
+      setNotice(tr(`Your bag has items priced in ${bagCurrency}. Check out or remove them before adding items priced in ${variant.currency}.`,
+        `កន្ត្រករបស់អ្នកមានទំនិញតម្លៃជា ${bagCurrency}។ សូមទូទាត់ ឬដកវាចេញ មុនបន្ថែមទំនិញតម្លៃជា ${variant.currency}។`));
+      return;
+    }
     if (matching.reduce((sum, line) => sum + line.quantity, 0) >= variant.available) { setNotice(tr('You’ve reached the available quantity.', 'អ្នកបានដល់ចំនួនស្តុកដែលមាន។')); return; }
     setCart((current) => existing
       ? current.map((line) => line.variant.id === variant.id && line.unitId === unitId ? { ...line, quantity: line.quantity + 1 } : line)

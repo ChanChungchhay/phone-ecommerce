@@ -1,7 +1,7 @@
 import { useEffect, useState, type PointerEvent } from 'react';
 import { ArrowRight, ChevronRight, CreditCard, Heart, PackageCheck, Scale, Search, ShieldCheck, ShoppingBag, Smartphone, Truck, X } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { amount, api, label, listAll, productImage, rows, statusName, type Product } from './api';
+import { amount, api, label, listAll, productImage, rows, statusName, type Product, type SpecDefinition } from './api';
 import { useStore } from './store';
 import { CurrencyPreference, Empty, ErrorBox, Field, LoadingGrid, PageTitle, TableScroll, usePageTitle } from './ui';
 
@@ -10,6 +10,47 @@ const names = (values: string[]) => [...new Set(values.filter(Boolean))].sort();
 const productTitle = (product: Product, lang: string) => lang === 'km' && product.title_km || product.name;
 const productLink = (product: Product) => '/products/' + product.slug;
 const minPrice = (product: Product) => Math.min(...product.variants.map((variant) => Number(variant.price)));
+type SpecValue = string | number | boolean | null | undefined;
+let specDefinitions: Promise<SpecDefinition[]> | undefined;
+
+/** Spec labels, units and order from the catalog's definitions (loaded once per page load). */
+function useSpecDefinitions() {
+  const [definitions, setDefinitions] = useState<SpecDefinition[]>([]);
+  useEffect(() => {
+    specDefinitions ??= api<{ specifications?: SpecDefinition[] }>('catalog/metadata/')
+      .then((data) => data.specifications || [])
+      .catch(() => { specDefinitions = undefined; return []; });
+    let live = true;
+    void specDefinitions.then((list) => { if (live) setDefinitions(list); });
+    return () => { live = false; };
+  }, []);
+  return definitions;
+}
+
+/** Keys in definition order; keys without a definition follow, so nothing entered is hidden. */
+function specKeys(definitions: SpecDefinition[], keys: string[]) {
+  const known = definitions.map((definition) => definition.key).filter((key) => keys.includes(key));
+  return [...known, ...names(keys.filter((key) => !known.includes(key)))];
+}
+
+function useSpecText() {
+  const { tr, lang } = useStore();
+  const definitions = useSpecDefinitions();
+  const find = (key: string) => definitions.find((definition) => definition.key === key);
+  const name = (key: string) => {
+    const definition = find(key);
+    return definition ? (lang === 'km' && definition.label_km ? definition.label_km : definition.label) : key.replaceAll('_', ' ');
+  };
+  // null (not stated by the maker) and a missing value both read as unknown, never as a default.
+  const value = (key: string, raw: SpecValue) => {
+    if (raw === null || raw === undefined || raw === '') return tr('Unknown', 'មិនស្គាល់');
+    if (typeof raw === 'boolean') return raw ? tr('Yes', 'បាទ/ចាស') : tr('No', 'ទេ');
+    const unit = find(key)?.unit;
+    return unit ? `${raw} ${unit}` : String(raw);
+  };
+  return { definitions, name, value };
+}
+
 type UsedUnit = { id: number; condition_grade: string; battery_health: number | null; images: string[]; warranty_months: number; warranty_terms: string };
 
 /** Moves the card's glow to follow a mouse pointer (premium.css reads --mx and --my). */
@@ -177,6 +218,7 @@ export function ProductDetail() {
   const product = products.find((item) => item.slug === slug);
   const title = product ? productTitle(product, lang) : tr('Product details', 'ព័ត៌មានផលិតផល');
   usePageTitle(title);
+  const specText = useSpecText();
   const [selected, select] = useState<number>();
   const [photo, setPhoto] = useState(0);
   const [units, setUnits] = useState<UsedUnit[]>([]);
@@ -198,9 +240,15 @@ export function ProductDetail() {
   if (!product) return <section className="wrap page"><PageTitle>{title}</PageTitle><Empty to="/shop" action={tr('Back to shop', 'ត្រឡប់ទៅហាង')}>{tr('This product is unavailable.', 'ផលិតផលនេះមិនមានទេ។')}</Empty></section>;
   const selectedUnit = units.find((unit) => unit.id === device);
   const photos = [...new Set([...(selectedUnit?.images || []), productImage(product), ...(product.images || []).map((item) => typeof item === 'string' ? item : item.image_url || item.url || '')].filter(Boolean))];
-  const unitSummary = (unit: UsedUnit) => [tr('Device ', 'ឧបករណ៍ ') + unit.id, unit.condition_grade, unit.battery_health == null ? undefined : tr('Battery ', 'ថ្ម ') + unit.battery_health + '%'].filter(Boolean).join(' · ');
+  // Blank used-device fields read as unknown, never as a default (AT-BR07-3).
+  const unitSummary = (unit: UsedUnit) => [
+    tr('Device ', 'ឧបករណ៍ ') + unit.id,
+    unit.condition_grade ? tr('Grade ', 'ចំណាត់ថ្នាក់ ') + unit.condition_grade : tr('Grade unknown', 'ចំណាត់ថ្នាក់មិនស្គាល់'),
+    unit.battery_health == null ? tr('Battery health unknown', 'សុខភាពថ្មមិនស្គាល់') : tr('Battery ', 'ថ្ម ') + unit.battery_health + '%',
+  ].join(' · ');
   const compatible = products.filter((item) => product.compatible_products?.includes(item.slug));
-  const specs = Object.entries(product.specifications || product.specs || {});
+  const specValues = (product.specifications || product.specs || {}) as Record<string, SpecValue>;
+  const specs = specKeys(specText.definitions, Object.keys(specValues));
   return <section className="wrap page">
     <nav className="breadcrumbs" aria-label={tr('Breadcrumb', 'ផ្លូវទំព័រ')}><Link to="/">{tr('Home', 'ទំព័រដើម')}</Link><ChevronRight size={14} /><Link to="/shop">{tr('Shop', 'ហាង')}</Link><ChevronRight size={14} /><span aria-current="page">{title}</span></nav>
     <div className="detail-grid">
@@ -224,7 +272,7 @@ export function ProductDetail() {
           {!!(selectedUnit?.warranty_months ?? variant.warranty_months) && <p className="inline-info"><ShieldCheck size={20} />{selectedUnit?.warranty_months ?? variant.warranty_months} {tr('month warranty', 'ខែ ធានា')}</p>}
           {(selectedUnit?.warranty_terms || variant.warranty_terms) && <p className="muted">{selectedUnit?.warranty_terms || variant.warranty_terms}</p>}
         </>}
-        {specs.length > 0 && <section className="specs"><h2>{tr('Specifications', 'លក្ខណៈបច្ចេកទេស')}</h2><dl>{specs.map(([key, value]) => <div key={key}><dt>{key.replaceAll('_', ' ')}</dt><dd>{String(value ?? '—')}</dd></div>)}</dl></section>}
+        {specs.length > 0 && <section className="specs"><h2>{tr('Specifications', 'លក្ខណៈបច្ចេកទេស')}</h2><dl>{specs.map((key) => <div key={key}><dt>{specText.name(key)}</dt><dd className={specValues[key] == null ? 'unknown' : undefined}>{specText.value(key, specValues[key])}</dd></div>)}</dl></section>}
       </div>
     </div>
     {compatible.length > 0 && <section className="separated"><div className="section-title"><h2>{tr('Compatible accessories', 'គ្រឿងបន្ថែមដែលត្រូវគ្នា')}</h2></div><Products items={compatible} /></section>}
@@ -242,14 +290,22 @@ export function Wishlist() {
 export function Compare() {
   const { products, compare, toggleCompare, lang, tr, loading, catalogError, catalogAmount } = useStore();
   const compared = compare.flatMap((id) => products.find((product) => product.id === id) || []);
-  const specs = names(compared.flatMap((product) => Object.keys(product.specifications || product.specs || {})));
+  const specText = useSpecText();
+  const [onlyDifferences, setOnlyDifferences] = useState(false);
+  const values = (product: Product) => (product.specifications || product.specs || {}) as Record<string, SpecValue>;
+  const differs = (key: string) => new Set(compared.map((product) => specText.value(key, values(product)[key]))).size > 1;
+  const allSpecs = specKeys(specText.definitions, compared.flatMap((product) => Object.keys(values(product))));
+  const specs = onlyDifferences ? allSpecs.filter(differs) : allSpecs;
   return <section className="wrap page"><PageTitle detail={tr('Select two or three phones to compare their specifications.', 'ជ្រើសទូរសព្ទពីរ ឬបីដើម្បីប្រៀបធៀបលក្ខណៈបច្ចេកទេស។')}>{tr('Compare phones', 'ប្រៀបធៀបទូរសព្ទ')}</PageTitle>
     {catalogError ? <ErrorBox>{catalogError}</ErrorBox> : loading ? <LoadingGrid /> : !compared.length ? <Empty to="/shop?category=smartphones" action={tr('Browse phones', 'មើលទូរសព្ទ')}><Smartphone size={24} />{tr('No phones selected.', 'មិនទាន់បានជ្រើសទូរសព្ទ។')}</Empty> :
       <TableScroll className="comparison" label={tr('Phone comparison table', 'តារាងប្រៀបធៀបទូរសព្ទ')}><table>
         <thead><tr><th scope="col">{tr('Phone', 'ទូរសព្ទ')}</th>{compared.map((product) => <th key={product.id} scope="col"><button className="icon-button" type="button" aria-label={tr('Remove ', 'លុប ') + product.name} onClick={() => toggleCompare(product.id)}><X size={18} /></button><Link to={productLink(product)}><img src={productImage(product)} width="150" height="150" alt="" />{productTitle(product, lang)}</Link></th>)}</tr></thead>
         <tbody><tr><th scope="row">{tr('Starting price', 'តម្លៃចាប់ពី')}</th>{compared.map((product) => <td key={product.id}>{product.variants.length ? catalogAmount(minPrice(product), product.variants[0].currency) : '—'}</td>)}</tr>
-          {specs.map((spec) => <tr key={spec}><th scope="row">{spec.replaceAll('_', ' ')}</th>{compared.map((product) => <td key={product.id}>{String((product.specifications || product.specs || {})[spec] ?? '—')}</td>)}</tr>)}</tbody>
+          {specs.map((spec) => <tr key={spec} className={compared.length > 1 && differs(spec) ? 'differs' : undefined}>
+            <th scope="row">{specText.name(spec)}{compared.length > 1 && differs(spec) && <span className="differs-tag">{tr('Differs', 'ខុសគ្នា')}</span>}</th>
+            {compared.map((product) => <td key={product.id} className={values(product)[spec] == null ? 'unknown' : undefined}>{specText.value(spec, values(product)[spec])}</td>)}</tr>)}</tbody>
       </table></TableScroll>}
+    {compared.length > 1 && <label className="check-field"><input type="checkbox" checked={onlyDifferences} onChange={(event) => setOnlyDifferences(event.target.checked)} />{tr('Show only differences', 'បង្ហាញតែភាពខុសគ្នា')}</label>}
     {compared.length > 0 && compared.length < 3 && <Link className="button secondary" to="/shop?category=smartphones">{tr('Add a phone', 'បន្ថែមទូរសព្ទ')}<ArrowRight size={18} /></Link>}
   </section>;
 }

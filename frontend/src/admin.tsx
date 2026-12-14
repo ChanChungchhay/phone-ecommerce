@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { ArrowUpRight, BarChart3, Bell, Boxes, ClipboardList, CreditCard, Download, LayoutDashboard, Package, PackageSearch, Printer, Search, ShieldCheck, Truck, UserPlus, Users, Wallet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PasswordField } from './auth';
-import { amount, api, listAll, newKey, statusName, type Order, type Product, type Shift, type Variant } from './api';
+import { amount, api, listAll, newKey, statusName, type Order, type Shift } from './api';
 import { OrderTable } from './customer';
 import { NotificationDeliveries } from './notificationDeliveries';
-import { PhotoLinks, photoUrls } from './photoLinks';
+import { CatalogAdmin } from './catalogAdmin';
 import { adminSections, has, type AdminGroup } from './access';
 import { Overview } from './dashboard';
 import { StaffGate } from './pos';
@@ -23,8 +23,6 @@ type ReportRow = Record<string, string | number> & { period: string; channel: st
 type Payment = { id: number; order_id: number; provider_reference: string; currency: string; amount: string; status: string; reason?: string };
 type Remittance = { id: number; order_id: number; reference: string; currency: string; amount: string; expected_amount: string; discrepancy: string };
 type Member = { id: number; username: string; first_name?: string; last_name?: string; email?: string | null; role: string; permissions: Record<string, boolean>; is_active: boolean; last_login?: string | null };
-type MetaEntry = { name: string; slug: string };
-type Metadata = { brands: MetaEntry[]; categories: MetaEntry[] };
 
 function useRows<T>(url: string) {
   const [data, setData] = useState<T[]>([]);
@@ -172,98 +170,6 @@ function Adjustments({ inventory, changed }: { inventory: Inventory[]; changed: 
     <State loading={adjustments.loading} error={adjustments.error} empty={!adjustments.data.length} />
     <DataTable heading={['SKU', tr('Available', 'មានស្តុក'), tr('Counted', 'បានរាប់'), tr('Reason', 'មូលហេតុ'), tr('Status', 'ស្ថានភាព')]} items={adjustments.data.map((entry) => ({ id: entry.id, values: [entry.sku, entry.observed_available, entry.counted_available, entry.reason, entry.status === 'PENDING' && has(user, 'manage_inventory') ? <div className="button-row">{['APPROVED', 'REJECTED'].map((decision) => <button type="button" key={decision} className="plain-button capital" disabled={busy} onClick={() => void save('admin/adjustments/' + entry.id + '/review/', { decision })}>{statusName(decision)}</button>)}</div> : statusName(entry.status)] }))} />
   </section>;
-}
-
-function CatalogAdmin() {
-  const { tr, refresh, user, lang } = useStore();
-  const catalog = useRows<Product>('admin/products/');
-  const [meta, setMeta] = useState<Metadata>({ brands: [], categories: [] });
-  const [selected, setSelected] = useState<Product>();
-  const [editing, setEditing] = useState(false);
-  const [search, setSearch] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [imageLinks, setImageLinks] = useState('');
-  const [problem, setProblem] = useState('');
-  const [variant, setVariant] = useState<Variant & { cost?: string }>();
-  function metadata() { api<Metadata>('catalog/metadata/').then(setMeta).catch((error) => setProblem(error.message)); }
-  useEffect(metadata, []);
-  const matches = catalog.data.filter((item) => item.name.toLowerCase().includes(search.trim().toLowerCase()));
-  async function saveReference(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setBusy(true); setProblem('');
-    const form = event.currentTarget;
-    const { type, ...fields } = Object.fromEntries(new FormData(form));
-    try { await api('admin/' + type + '/', { json: fields }); metadata(); form.reset(); }
-    catch (error) { setProblem((error as Error).message); }
-    finally { setBusy(false); }
-  }
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (uploading) return;
-    setBusy(true); setProblem('');
-    const form = new FormData(event.currentTarget);
-    const { sku, variant_name, price, cost, storage, ram, color, condition, warranty_months, warranty_terms, currency, ...product } = Object.fromEntries(form);
-    try {
-      const payload = {
-        ...product, feature: form.has('feature') ? selected?.feature || 'Featured' : '', published: form.has('published'),
-        images: photoUrls(imageLinks),
-        compatible_products: String(form.get('compatible_products') || '').split(',').map((slug) => slug.trim()).filter(Boolean),
-        specifications: JSON.parse(String(form.get('specifications') || '{}')),
-        variants: sku ? [{ id: variant?.id, sku, name: variant_name, price, cost: cost || undefined, storage, ram, color, condition, warranty_months, warranty_terms, currency, track_serial: form.has('track_serial') }] : undefined,
-      };
-      delete (payload as Record<string, unknown>).track_serial;
-      await api('admin/products/' + (selected ? selected.slug + '/' : ''), { method: selected ? 'PATCH' : 'POST', json: payload });
-      setEditing(false); await catalog.load(); void refresh();
-    } catch (error) { setProblem((error as Error).message); }
-    finally { setBusy(false); }
-  }
-  const start = (product?: Product) => {
-    if (uploading || busy) return;
-    setSelected(product); setVariant(product?.variants[0]);
-    setImageLinks(product?.images?.filter((image) => typeof image === 'string').join('\n') || '');
-    setEditing(true); setProblem('');
-  };
-  return <div className="stack">
-    <section className="panel form-stack"><div className="section-title"><h2>{tr('Products', 'ផលិតផល')}</h2><button className="button primary" onClick={() => start()}>{tr('Add product', 'បន្ថែមផលិតផល')}</button></div>
-      <Field label={tr('Search catalog', 'ស្វែងរកកាតាឡុក')}><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></Field>
-      <State loading={catalog.loading} error={catalog.error} empty={!matches.length} />
-      <DataTable heading={[tr('Product', 'ផលិតផល'), tr('Variants', 'ប្រភេទរង'), tr('Price', 'តម្លៃ'), tr('Published', 'បានផ្សាយ'), tr('Edit', 'កែសម្រួល')]} items={matches.map((product) => ({ id: product.id, values: [product.name, product.variants.length, product.price ? amount(product.price, product.variants[0]?.currency, lang) : '—', product.published ? tr('Yes', 'បាទ/ចាស') : tr('No', 'ទេ'), <button type="button" className="plain-button" onClick={() => start(product)}>{tr('Edit', 'កែសម្រួល')}</button>] }))} />
-    </section>
-    <ErrorBox>{problem}</ErrorBox>
-    {editing && <form key={selected?.id || 'new'} className="panel form-stack" onSubmit={save}>
-      <h2>{selected ? tr('Edit product', 'កែសម្រួលផលិតផល') : tr('Add product', 'បន្ថែមផលិតផល')}</h2>
-      <div className="field-group">
-        <Field label={tr('Product title', 'ចំណងជើងផលិតផល')}><input name="title" defaultValue={selected?.title} required /></Field>
-        <Field label={tr('Khmer title', 'ចំណងជើងខ្មែរ')}><input name="title_km" defaultValue={selected?.title_km} /></Field>
-        <Field label={tr('Brand', 'ម៉ាក')}><select name="brand" defaultValue={selected?.brand_slug} required><option value="">—</option>{meta.brands.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name}</option>)}</select></Field>
-        <Field label={tr('Category', 'ប្រភេទ')}><select name="category" defaultValue={selected?.category_slug} required><option value="">—</option>{meta.categories.map((entry) => <option key={entry.slug} value={entry.slug}>{entry.name}</option>)}</select></Field>
-      </div>
-      <div className="field-group"><Field label={tr('Description', 'ការពិពណ៌នា')}><textarea name="description" defaultValue={selected?.description} /></Field><Field label={tr('Khmer description', 'ការពិពណ៌នាខ្មែរ')}><textarea name="description_km" defaultValue={selected?.description_km} /></Field></div>
-      <div className="field-group"><PhotoLinks value={imageLinks} onChange={setImageLinks} purpose="catalog" busy={uploading} setBusy={setUploading} /><Field label={tr('Compatible product slugs (comma-separated)', 'ផលិតផលដែលត្រូវគ្នា (បំបែកដោយក្បៀស)')}><textarea name="compatible_products" defaultValue={selected?.compatible_products?.join(', ')} /></Field><Field label={tr('Specifications (JSON object)', 'លក្ខណៈបច្ចេកទេស (JSON)')}><textarea name="specifications" defaultValue={JSON.stringify(selected?.specifications || {}, null, 2)} /></Field></div>
-      <div className="button-row"><label className="check-field"><input type="checkbox" name="published" defaultChecked={selected?.published} />{tr('Published', 'បានផ្សាយ')}</label><label className="check-field"><input type="checkbox" name="feature" defaultChecked={!!selected?.feature} />{tr('Featured', 'ពិសេស')}</label></div>
-      <h3>{tr('Variant', 'ប្រភេទរង')}</h3>
-      {selected && <Field label={tr('Choose variant to update', 'ជ្រើសប្រភេទរងសម្រាប់កែសម្រួល')}><select value={variant?.id || ''} onChange={(event) => setVariant(selected.variants.find((item) => item.id === Number(event.target.value)))}><option value="">{tr('Add new variant', 'បន្ថែមប្រភេទរងថ្មី')}</option>{selected.variants.map((item) => <option key={item.id} value={item.id}>{item.sku}</option>)}</select></Field>}
-      <div className="field-group" key={variant?.id || 'new-variant'}>
-        <Field label="SKU"><input name="sku" defaultValue={variant?.sku} required={!selected} /></Field>
-        <Field label={tr('Variant name', 'ឈ្មោះប្រភេទរង')}><input name="variant_name" defaultValue={variant?.name} required={!selected} /></Field>
-        <Field label={tr('Price', 'តម្លៃ')}><input name="price" type="number" step="0.01" min="0" defaultValue={variant?.price} required={!selected} /></Field>
-        {has(user, 'see_cost') && <Field label={tr('Cost', 'ថ្លៃដើម')}><input name="cost" type="number" step="0.01" min="0" defaultValue={variant?.cost} /></Field>}
-        <Field label={tr('Currency', 'រូបិយប័ណ្ណ')}><select name="currency" defaultValue={variant?.currency || 'USD'}><option>USD</option><option>KHR</option></select></Field>
-        <Field label={tr('Condition', 'សភាព')}><select name="condition" defaultValue={variant?.condition || 'NEW'}><option value="NEW">{tr('New', 'ថ្មី')}</option><option value="USED">{tr('Pre-owned', 'មួយទឹក')}</option></select></Field>
-        <Field label={tr('Color', 'ពណ៌')}><input name="color" defaultValue={variant?.color} /></Field>
-        <Field label={tr('Storage', 'ទំហំផ្ទុក')}><input name="storage" defaultValue={variant?.storage} /></Field>
-        <Field label="RAM"><input name="ram" defaultValue={variant?.ram} /></Field>
-        <Field label={tr('Warranty months', 'ខែធានា')}><input name="warranty_months" type="number" min="0" defaultValue={variant?.warranty_months || 0} /></Field>
-        <Field label={tr('Warranty terms', 'លក្ខខណ្ឌធានា')}><input name="warranty_terms" defaultValue={variant?.warranty_terms} /></Field>
-        <label className="check-field"><input type="checkbox" name="track_serial" defaultChecked={variant?.track_serial} />{tr('Serialized', 'តាមដានលេខស៊េរី')}</label>
-      </div>
-      <div className="button-row"><button className="button primary" disabled={busy || uploading}>{tr('Save product', 'រក្សាទុកផលិតផល')}</button><button type="button" className="button secondary" disabled={uploading} onClick={() => setEditing(false)}>{tr('Cancel', 'បោះបង់')}</button></div>
-    </form>}
-    <details className="panel"><summary>{tr('Add a brand or category', 'បន្ថែមម៉ាក ឬប្រភេទ')}</summary><form className="inline-form" onSubmit={saveReference}>
-      <Field label={tr('Type', 'ប្រភេទ')}><select name="type"><option value="brands">{tr('Brand', 'ម៉ាក')}</option><option value="categories">{tr('Category', 'ប្រភេទ')}</option></select></Field>
-      <Field label={tr('Name', 'ឈ្មោះ')}><input name="name" required /></Field><Field label={tr('Slug', 'ឈ្មោះតំណ')}><input name="slug" required pattern="[A-Za-z0-9_-]+" /></Field><button className="button secondary" disabled={busy}>{tr('Add', 'បន្ថែម')}</button>
-    </form></details>
-  </div>;
 }
 
 function Purchases() {

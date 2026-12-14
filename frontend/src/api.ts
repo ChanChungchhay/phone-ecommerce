@@ -11,6 +11,7 @@ export type Product = {
   specifications?: Record<string, unknown>; variants: Variant[]; feature?: string; compatible_products?: string[];
   brand_slug?: string; category_slug?: string; published?: boolean; price?: string;
 };
+export type SpecDefinition = { key: string; label: string; label_km: string; kind: 'TEXT' | 'NUMBER' | 'BOOLEAN'; unit: string; position: number };
 export type CartLine = { product: Product; variant: Variant; quantity: number; unitId?: number };
 export type Order = {
   id: number; number: string; status: string; payment_status: string; fulfillment_status: string; payment_method?: string;

@@ -110,7 +110,7 @@ All on the development machine, 2026-12-14, SQLite unless stated.
 | `vite build` (`--max-old-space-size=512`, scratch output) | 0 | Built in 4.07 s; no `Authorization`, token or `smcs.token` code in the bundle |
 | `npm audit --omit=dev --audit-level=high` | 0 | 0 vulnerabilities |
 | `scripts/check_secrets.py` | 0 | 0 problems in 341 tracked files |
-| `check_phase00.py docs/business` / `01` / `02` / `03` | 0 | PASS / 23 passed, 1 skipped / 18 passed / 79 passed |
+| `check_phase00.py docs/business` / `01` / `02` / `03` | 0 | PASS / 23 passed, 1 skipped / 18 passed / 79 passed. **Correction (Phase 05):** `01` was run before the API guide's Phase 04 note was written. That note named `GET /api/v1/auth/session/`, which the design contract lacked, so check C17 failed on the committed state. Phase 05 adds the path to `openapi.yaml` |
 | `check_phase04.py` | 0 | 86 passed (after this report was written) |
 
 ### 4a Browser and proxy checks

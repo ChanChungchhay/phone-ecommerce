@@ -38,6 +38,7 @@ class MediaTests(CommerceFixtures, TestCase):
                 self.assertEqual(normalized.size, (1600, 800))
                 self.assertFalse({"Comment", "exif", "icc_profile", "xmp"} & normalized.info.keys())
 
+            self.variant(1)  # a published product needs a sellable variant
             updated = client.patch(f"/api/v1/admin/products/{self.product.slug}/", {"images": [result.data["url"]]}, format="json")
             self.assertEqual(updated.status_code, 200, updated.data)
             self.assertEqual(updated.data["images"], [result.data["url"]])

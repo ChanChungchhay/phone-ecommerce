@@ -141,7 +141,7 @@ def _pos_discount(actor, data, subtotal):
 
 def _variants_and_price(items, channel, fulfillment, actor, data):
     variants = Variant.objects.select_related("product").filter(
-        pk__in={item["variant_id"] for item in items}, active=True,
+        pk__in={item["variant_id"] for item in items}, active=True, product__archived_at__isnull=True,
     )
     if channel == "ONLINE":
         variants = variants.filter(product__published=True)

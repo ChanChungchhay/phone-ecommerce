@@ -39,7 +39,8 @@ class CommerceFixtures:
 
     def variant(self, quantity, *, serialized=False, sku="TEST"):
         variant = Variant.objects.create(
-            product=self.product, sku=sku, name="Test", track_serial=serialized,
+            # Each fixture variant is its own configuration (variant attributes are unique per product).
+            product=self.product, sku=sku, name="Test", color=sku, track_serial=serialized,
             price=Decimal("100.00"), cost=Decimal("70.00"), warranty_months=12,
             warranty_terms="Limited test warranty",
         )

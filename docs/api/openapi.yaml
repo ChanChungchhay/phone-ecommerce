@@ -59,6 +59,26 @@ paths:
       security: []
       responses:
         '200': {description: CSRF cookie set, content: {application/json: {schema: {$ref: '#/components/schemas/CsrfToken'}}}}
+  /auth/session:
+    get:
+      tags: [auth]
+      operationId: getSession
+      summary: Report who is signed in on this device, for app start-up (added in Phase 04)
+      description: Never answers 401. Also sets the CSRF cookie, so the app can make its first unsafe request.
+      security: []
+      responses:
+        '200':
+          description: The signed-in user, or null when no one is signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user:
+                    oneOf:
+                      - {$ref: '#/components/schemas/Me'}
+                      - {type: 'null'}
   /auth/register:
     post:
       tags: [auth]
