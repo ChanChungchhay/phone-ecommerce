@@ -42,8 +42,9 @@ class DeploymentSecurityTests(SimpleTestCase):
             )
 
     def test_proxy_headers_require_explicit_trust(self):
-        self.assertEqual(configured_settings()["REST_FRAMEWORK"]["NUM_PROXIES"], 0)
-        trusted = configured_settings(DJANGO_TRUST_CLIENT_PROXY="1")
+        # Settings default to debug off since Phase 03, so the local-development case names it.
+        self.assertEqual(configured_settings(DJANGO_DEBUG="1")["REST_FRAMEWORK"]["NUM_PROXIES"], 0)
+        trusted = configured_settings(DJANGO_DEBUG="1", DJANGO_TRUST_CLIENT_PROXY="1")
         self.assertEqual(trusted["REST_FRAMEWORK"]["NUM_PROXIES"], 1)
 
     @override_settings(DEBUG=False, ENABLE_MOCK_PAYMENTS=True)

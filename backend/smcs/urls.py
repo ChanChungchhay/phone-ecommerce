@@ -1,7 +1,5 @@
 from django.contrib import admin
 from django.conf import settings
-from django.db import connection
-from django.http import JsonResponse
 from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView
 
@@ -9,16 +7,14 @@ from commerce import account_views as account
 from commerce import catalog_views as catalog
 from commerce import inventory_views as inventory
 from commerce.media import CATALOG_IMAGE_ROUTE, CatalogImageUploadView, catalog_image
+from smcs.health import health, ready
 
 
-def health(request):
-    with connection.cursor() as cursor:
-        cursor.execute("SELECT 1")
-    return JsonResponse({"status": "ok"})
-
+handler500 = "smcs.observability.server_error"
 
 urlpatterns = [
     path("health/", health, name="health"),
+    path("health/ready/", ready, name="ready"),
     path("django-admin/", admin.site.urls),
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/v1/auth/login/", account.LoginView.as_view(), name="login"),

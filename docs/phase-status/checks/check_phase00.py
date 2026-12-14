@@ -1,4 +1,7 @@
-import re, sys, pathlib
+import pathlib
+import re
+import sys
+from collections import Counter
 sys.stdout.reconfigure(encoding='utf-8')
 d = pathlib.Path(sys.argv[1])
 files = {n: (d / f"{n}.md").read_text(encoding='utf-8') for n in
@@ -36,7 +39,8 @@ mism = []
 for i, row in rows.items():
     m = re.search(r"AT-(?:BR|NFR)\d\d-1…(\d)", row)
     n = int(m.group(1)) if m else 0
-    if n != len(per[i]): mism.append(f"{i}: trace {n} vs req {len(per[i])}")
+    if n != len(per[i]):
+        mism.append(f"{i}: trace {n} vs req {len(per[i])}")
 check("traceability.md: AT ranges match requirements", not mism, "; ".join(mism))
 m = re.search(r"\((\d+) acceptance tests in total\)", tr)
 check("traceability.md: stated AT total matches", m and int(m.group(1)) == len(ats), m and m.group(1))
@@ -56,7 +60,6 @@ dr = files["decision-register"]
 drows = re.findall(r"^\| (D-\d\d) \| .*?\| (\*\*Blocked\*\*|Proposed|Approved) \|", dr, re.M)
 dids = [x[0] for x in drows]
 check("decision-register.md: 47 decisions D-01..D-47, unique", dids == [f"D-{i:02d}" for i in range(1, 48)], f"got {len(dids)}")
-from collections import Counter
 c = Counter(s.strip("*") for _, s in drows)
 print(f"INFO decision statuses: {dict(c)}")
 check("decision-register.md: header counts match", f"{c.get('Approved',0)} Approved** · {c.get('Proposed',0)} Proposed · {c.get('Blocked',0)} Blocked" in dr)

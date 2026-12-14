@@ -1,0 +1,14 @@
+# Store text with LF line endings. Shell scripts, Dockerfiles and Nginx templates must stay LF on Windows
+# checkouts too, or the Linux containers that run them fail.
+* text=auto eol=lf
+*.sh text eol=lf
+*.Dockerfile text eol=lf
+*.template text eol=lf
+*.conf text eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.docx binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.woff2 binary

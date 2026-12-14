@@ -483,7 +483,7 @@ cov = section(T["phase01"], r"^## Workflow coverage")
 seq_ids = set(re.findall(r"^## (S\d+) ", T["sequences"], re.M))
 state_secs = set(re.findall(r"^## (\d+) ", states_text, re.M)) | set(re.findall(r"^### (\d+\.\d+) ", states_text, re.M))
 probs = []
-rows = [l for l in cov.splitlines() if re.match(r"^\| \d+ ", l)]
+rows = [row for row in cov.splitlines() if re.match(r"^\| \d+ ", row)]
 found = set()
 for line in rows:
     cells = [c.strip() for c in line.strip().strip("|").split("|")]

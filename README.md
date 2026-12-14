@@ -4,7 +4,7 @@ SMCS is a single-location development build for a Cambodian mobile phone retaile
 
 ## Run locally on Windows
 
-Install Python 3.12 and a Vite-compatible Node.js LTS release. Run these commands from the workspace root.
+Install Python 3.12 and Node.js 22 LTS. Run these commands from the workspace root. The [development guide](docs/development.md) covers prerequisites, ports, environment settings, the Git workflow and troubleshooting.
 
 ```powershell
 python -m venv .venv
@@ -22,6 +22,8 @@ Set-Location frontend
 npm.cmd ci
 npm.cmd run dev
 ```
+
+`manage.py` turns debug on for local commands. Anything served through WSGI or Docker defaults to debug off and needs a generated `DJANGO_SECRET_KEY`.
 
 Open [Storefront](http://127.0.0.1:5173/), [POS](http://127.0.0.1:5173/pos) or [Operations](http://127.0.0.1:5173/admin). The Vite proxy sends same-origin API requests to Django at `127.0.0.1:8000`. Set `SMCS_API_ORIGIN` before starting Vite to change the target.
 
@@ -66,11 +68,15 @@ The [staging and recovery runbook](docs/staging.md) covers the isolated HTTPS st
 ```powershell
 .\.venv\Scripts\python.exe backend\manage.py check
 .\.venv\Scripts\python.exe backend\manage.py makemigrations --check --dry-run
-.\.venv\Scripts\python.exe backend\manage.py test commerce operations
+.\.venv\Scripts\python.exe backend\manage.py test
+.\.venv\Scripts\python.exe scripts\check_secrets.py
+npm.cmd --prefix frontend run typecheck
 npm.cmd --prefix frontend run build
 ```
 
-Run the backend test suite with `DB_ENGINE=mysql` to exercise InnoDB locking and concurrent checkout behavior. Use an isolated development database and seed it after applying the migrations. Django serves health at `/health/` and the generated API schema at `/api/v1/schema/`. Run `python manage.py expire_smcs_orders` periodically in a deployed environment to reclaim conclusively unpaid reservations.
+CI also runs Ruff, ESLint, Vitest, pip-audit and npm audit. [Development guide §6](docs/development.md#6-checks) lists the pinned versions and how to run them locally.
+
+Run the backend test suite with `DB_ENGINE=mysql` to exercise InnoDB locking and concurrent checkout behavior. Use an isolated development database and seed it after applying the migrations. Django serves health at `/health/`, readiness (database plus applied migrations) at `/health/ready/` and the generated API schema at `/api/v1/schema/`. Every response carries an `X-Request-ID` header that also appears in the logs. Run `python manage.py expire_smcs_orders` periodically in a deployed environment to reclaim conclusively unpaid reservations.
 
 ## Development defaults and release decisions
 

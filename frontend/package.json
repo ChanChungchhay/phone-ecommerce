@@ -3,7 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "tsc --noEmit && vite build", "preview": "vite preview" },
+  "scripts": {
+    "dev": "vite", "build": "tsc --noEmit && vite build", "preview": "vite preview", "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "tools:install": "npm install --no-save eslint@10.17.0 @eslint/js@10.0.1 typescript-eslint@8.75.0 eslint-plugin-react-hooks@7.1.1 globals@17.15.0 prettier@3.10.2 vitest@4.1.12", "test": "vitest run", "format": "prettier --write .", "format:check": "prettier --check ."
+  },
   "dependencies": { "@fontsource-variable/kantumruy-pro": "^5.3.1", "@fontsource/poppins": "^5.3.1", "lucide-react": "^0.468.0", "react": "^19.0.0", "react-dom": "^19.0.0", "react-router-dom": "^7.0.0" },
   "devDependencies": { "@types/node": "^22.0.0", "@types/react": "^19.0.0", "@types/react-dom": "^19.0.0", "@vitejs/plugin-react": "^5.0.0", "typescript": "~5.9.3", "vite": "^7.3.0" }
 }

@@ -30,11 +30,16 @@ export function setToken(token: string | null) {
   else sessionStorage.removeItem('smcs.token');
 }
 
-function errorText(data: unknown): string {
+export function errorText(data: unknown): string {
   if (typeof data === 'string') return data;
   if (Array.isArray(data)) return data.map(errorText).join(' ');
   if (!data || typeof data !== 'object') return '';
-  return Object.values(data).map(errorText).filter(Boolean).join(' ');
+  const record = data as Record<string, unknown>;
+  // RFC 9457 problem responses (see docs/api/README.md): show the message and the request ID, not the metadata.
+  if (typeof record.code === 'string' && typeof record.detail === 'string') {
+    return typeof record.request_id === 'string' ? `${record.detail} (${record.request_id})` : record.detail;
+  }
+  return Object.values(record).map(errorText).filter(Boolean).join(' ');
 }
 
 export class ApiError extends Error {

@@ -2,9 +2,9 @@
 
 **Phase:** 00 — Business analysis
 **Prepared:** 13 December 2026
-**Summary:** 47 decisions · **0 Approved** · 40 Proposed · 7 Blocked
+**Summary:** 47 decisions · **2 Approved** · 38 Proposed · 7 Blocked
 
-No decision has been approved. The repository contains no signed approval, so every approval field below is empty. Development may proceed on a **Proposed** default, but nothing that depends on a Proposed or Blocked decision may go live until the approval fields are completed.
+Two decisions are approved: D-46 and D-47, by the owner's written answers at the start of Phase 03 on 14 December 2026 (quoted in [phase-03.md](../phase-status/phase-03.md#2-owner-decisions)). No signed approval exists for the others, so their approval fields are empty. Development may proceed on a **Proposed** default, but nothing that depends on a Proposed or Blocked decision may go live until the approval fields are completed.
 
 ## Status definitions
 
@@ -101,8 +101,8 @@ Fill in the last three fields of the decision (Approved by, Date, Evidence), cha
 
 | ID | Decision | Proposed development default | Approver | Status | Needed by | Affects | Approved by | Date | Evidence |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| D-46 | Disposition of the existing development build | The repository already contains a working development build that predates this phase sequence and diverges from the NFR-04 structure and stack (see [phase-00 report](../phase-status/phase-00.md#existing-repository-findings)). Proposed: keep it as a reference baseline, carry it through Phase 01 as a gap analysis, then decide in Phase 03 whether to restructure it in place or re-scaffold and port proven services and tests. No code is deleted without approval. | O, T | Proposed | Before Phase 01 | NFR-04, all V1 | | | |
-| D-47 | Version control and review workflow | Initialize Git, commit the current state as an unmodified baseline, then work on one branch per phase with review before merge. | O, T | Proposed | Before Phase 01 | NFR-04, NFR-06 | | | |
+| D-46 | Disposition of the existing development build | The repository already contains a working development build that predates this phase sequence and diverges from the NFR-04 structure and stack (see [phase-00 report](../phase-status/phase-00.md#existing-repository-findings)). Proposed: keep it as a reference baseline, carry it through Phase 01 as a gap analysis, then decide in Phase 03 whether to restructure it in place or re-scaffold and port proven services and tests. No code is deleted without approval. | O, T | Approved | Before Phase 01 | NFR-04, all V1 | Owner (no technical lead designated) | 2026-12-14 | Approved value: keep and evolve the existing build in place, no re-scaffold ([ADR-0010](../architecture/adr/ADR-0010-evolve-existing-build.md)). Owner's written answer "Yes, start Phase 03" to "Start Phase 03 as a check of what already exists?", development chat, recorded in [phase-03.md](../phase-status/phase-03.md#2-owner-decisions) |
+| D-47 | Version control and review workflow | Initialize Git, commit the current state as an unmodified baseline, then work on one branch per phase with review before merge. | O, T | Approved | Before Phase 01 | NFR-04, NFR-06 | Owner (no technical lead designated) | 2026-12-14 | Owner's written answer "Yes, commit baseline", development chat, recorded in [phase-03.md](../phase-status/phase-03.md#2-owner-decisions). Baseline commit `523beff` on `main`; Phase 03 on `phase/03-foundation`; workflow in [development.md](../development.md#7-git-workflow) |
 
 ---
 
@@ -110,6 +110,6 @@ Fill in the last three fields of the decision (Approved by, Date, Evidence), cha
 
 **Blocked (7):** D-15 tax, D-16 receipt/invoice legal format, D-35 merchant credentials, D-36 fees/settlement, D-37 refund capability, D-39 retention/privacy, D-44 V2 scope.
 
-**Needed before Phase 01 (4):** D-05 locations/registers, D-25 custody transfer point, D-46 existing build, D-47 version control. Phase 01 can proceed on the proposed defaults and must state them as assumptions.
+**Needed before Phase 01 (4):** D-05 locations/registers, D-25 custody transfer point, D-46 existing build (approved 2026-12-14), D-47 version control (approved 2026-12-14). Phase 01 can proceed on the proposed defaults and must state them as assumptions.
 
 **Launch-blocking until approved:** every decision. Phase 17's go-live checklist must show all 47 as Approved, or record an explicit owner waiver for any that are not.

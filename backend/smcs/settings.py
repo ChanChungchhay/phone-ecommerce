@@ -5,6 +5,8 @@ from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
+from smcs.logs import logging_config
+
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -37,7 +39,8 @@ def env_decimal(name, default, unit, maximum):
     return value
 
 
-DEBUG = env_flag("DJANGO_DEBUG", True)
+# Served code (WSGI, Docker images) defaults to debug off. manage.py turns it on for local commands; see manage.py.
+DEBUG = env_flag("DJANGO_DEBUG", False)
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 if not DEBUG and (
     not SECRET_KEY or len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5
@@ -72,6 +75,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "smcs.observability.RequestIdMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -107,8 +111,10 @@ if os.environ.get("DB_ENGINE", "sqlite").lower() == "mysql":
             "PASSWORD": os.environ.get("DB_PASSWORD", ""),
             "HOST": os.environ.get("DB_HOST", "127.0.0.1"),
             "PORT": os.environ.get("DB_PORT", "3306"),
-            "OPTIONS": {"init_command": "SET sql_mode='STRICT_TRANS_TABLES'"},
+            # utf8mb4 for Khmer text, strict mode so bad values fail instead of being truncated.
+            "OPTIONS": {"charset": "utf8mb4", "init_command": "SET sql_mode='STRICT_TRANS_TABLES'"},
             "CONN_HEALTH_CHECKS": True,
+            "TEST": {"CHARSET": "utf8mb4"},
         },
     }
 else:
@@ -183,6 +189,7 @@ SMCS_TELEGRAM_NOTIFICATIONS_ENABLED = env_flag("SMCS_TELEGRAM_NOTIFICATIONS_ENAB
 SMCS_TELEGRAM_BOT_TOKEN = os.environ.get("SMCS_TELEGRAM_BOT_TOKEN", "")
 SMCS_TELEGRAM_CHAT_ID = os.environ.get("SMCS_TELEGRAM_CHAT_ID", "")
 
+# Timestamps are stored in UTC (USE_TZ); business dates and reports use the store time zone.
 TIME_ZONE = "Asia/Phnom_Penh"
 LANGUAGE_CODE = "en-us"
 USE_I18N = True
@@ -193,6 +200,12 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "/media/"
 MEDIA_ROOT = Path(os.environ.get("SMCS_MEDIA_ROOT", BASE_DIR / "media"))
 DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
+
+SMCS_LOG_LEVEL = os.environ.get("SMCS_LOG_LEVEL", "INFO").upper()
+if SMCS_LOG_LEVEL not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+    raise ImproperlyConfigured("SMCS_LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR or CRITICAL.")
+# JSON lines for shared environments, readable lines for local work. Both carry the request ID and redact secrets.
+LOGGING = logging_config(SMCS_LOG_LEVEL, env_flag("SMCS_LOG_JSON", not DEBUG))
 
 if not DEBUG:
     SECURE_SSL_REDIRECT = env_flag("DJANGO_SECURE_SSL_REDIRECT", True)

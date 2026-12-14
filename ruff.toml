@@ -1,0 +1,10 @@
+# Python lint settings for backend/, deploy/ and the documentation check scripts.
+# Phase 03 enables the rules the existing code passes. Widen them one group at a time (docs/development.md).
+target-version = "py312"
+line-length = 120
+extend-exclude = [".runtime", "backend/venv", "backend/media", "backend/staticfiles", "frontend"]
+
+[lint]
+select = ["E", "W", "F"]
+# Long lines are left to the formatter, which is adopted in a separate formatting-only commit.
+ignore = ["E501"]

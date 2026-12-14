@@ -1,6 +1,6 @@
 # ADR-0009 — Frontend workspace: three apps, shared packages, generated API client
 
-**Status:** Proposed — pending technical lead review; versions verified and pinned in Phase 03
+**Status:** Superseded in part by [ADR-0010](ADR-0010-evolve-existing-build.md) (owner decision D-46, 14 December 2026): the single Vite app is kept. Points 3–5 remain the direction for new work.
 **Date:** 13 December 2026
 **Requirements:** NFR-01, NFR-02, NFR-04, BR-01
 

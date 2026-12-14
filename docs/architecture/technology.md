@@ -1,7 +1,7 @@
 # SMCS technology choices and version policy
 
 **Phase:** 01 — Architecture
-**Status:** Proposed. Versions are **pinned in Phase 03** after checking each project's official release and support pages. In this phase no candidate version was downloaded or tested beyond what the existing build already runs (verification of new candidates: NOT RUN).
+**Status:** Proposed (§2–4); actual Phase 03 pins in §1a. Versions are **pinned in Phase 03** after checking each project's official release and support pages. In this phase no candidate version was downloaded or tested beyond what the existing build already runs (verification of new candidates: NOT RUN).
 
 ## 1 Observed in this repository (actual evidence)
 
@@ -19,6 +19,25 @@ Recorded on 2026-12-13 with the project virtual environment (`.venv`) and the lo
 | MySQL (CI) | 8.4 service image | `.github/workflows` (Phase 00 finding F-04) |
 
 The existing backend runs on this stack (Phase 00 run: `manage.py check`, `migrate`, `seed_demo`, all exit 0, on SQLite). It has not been run against MySQL locally in Phase 00 or 01.
+
+## 1a Pinned in Phase 03 (14 December 2026)
+
+Under [ADR-0010](adr/ADR-0010-evolve-existing-build.md), the pins of the running build were kept and the dev tools added. The runtime pins are in `backend/requirements.txt` and `frontend/package-lock.json`; the dev tools are in `backend/requirements-dev.txt` and the `tools:install` script of `frontend/package.json`.
+
+| Component | Pinned version | Verified how |
+| --- | --- | --- |
+| Python | 3.12 (local 3.12.10; CI and Docker `python:3.12`) | Local suite: 66 tests pass on SQLite |
+| Django · DRF · drf-spectacular | 5.2.20 · 3.18.3 · 0.29.0 | Installed in `.venv` and used by the suite |
+| mysqlclient · Pillow | 2.2.8 · 13.0.0 | Installed; MySQL path runs in CI only (no local MySQL account) |
+| Node.js | 22 in CI and Docker; local 25.4.0 | Local typecheck and build pass |
+| React · React DOM · React Router | 19.3.1 · 19.3.1 · 7.18.7 | From `package-lock.json`; build passes |
+| Vite · @vitejs/plugin-react · TypeScript | 7.3.8 · 5.2.0 · 5.9.3 | Build passes |
+| Ruff · pip-audit | 0.17.7 · 2.10.1 | Pinned for CI. Locally Ruff 0.12.7, already installed, passes `ruff check .` |
+| ESLint · @eslint/js · typescript-eslint · eslint-plugin-react-hooks · globals | 10.17.0 · 10.0.1 · 8.75.0 · 7.1.1 · 17.15.0 | Versions and engines read from the npm registry; not run locally (owner chose CI only) |
+| Prettier · Vitest | 3.10.2 · 4.1.12 | Vitest 4.1 chosen because 5.x does not support Node 25. Tests checked locally with a stand-in runner |
+| MySQL | 8.4 (CI service and Compose) | CI only |
+
+Not yet met from §4: hashes in the Python requirement files, and lockfile entries for the frontend dev tools. Both need downloads that the owner deferred.
 
 ## 2 Target stack and pinning rules (NFR-04)
 

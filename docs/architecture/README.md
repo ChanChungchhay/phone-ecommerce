@@ -16,7 +16,7 @@ Design for the Smart Mobile Commerce System: a modular-monolith Django + DRF bac
 | 8 | [test-plan.md](test-plan.md) | Architecture, concurrency, state, idempotency and permission tests; seeds; migrations |
 | 9 | [technology.md](technology.md) | Observed versions, target stack and pinning rules |
 | 10 | [existing-build-gap-analysis.md](existing-build-gap-analysis.md) | How the current code maps to this design |
-| — | [adr/](adr/ADR-0001-modular-monolith.md) | Architecture decision records ADR-0001…ADR-0009 |
+| — | [adr/](adr/ADR-0001-modular-monolith.md) | Architecture decision records ADR-0001…ADR-0010 (ADR-0010: keep and evolve the existing build, Phase 03) |
 
 ## How to trace stock and money
 

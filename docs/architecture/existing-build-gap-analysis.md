@@ -9,6 +9,8 @@ The existing build (about 4.9k lines of Python in two Django apps and one Vite a
 
 **Proposed default for D-46:** build the target layout fresh in Phase 03 (`backend/apps/*`, `frontend/apps/*` + `packages/*`), use the existing code and its tests as a **reference** for rules already worked out, keep the old build runnable until the new storefront reaches feature parity, and do **not** migrate its data (demo data only). Final decision: owner.
 
+**Decided 14 December 2026 (D-46):** the owner chose to keep and evolve the existing build in place instead of the re-scaffold proposed above. See [ADR-0010](adr/ADR-0010-evolve-existing-build.md). This analysis remains the map of gaps to close step by step.
+
 ## 2 Model mapping
 
 | Existing model (app) | Target table(s) | Verdict | Main gaps |
