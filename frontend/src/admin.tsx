@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowUpRight, BarChart3, Bell, Boxes, ClipboardList, CreditCard, Download, LayoutDashboard, PackageSearch, Printer, Search, ShieldCheck, Truck, UserPlus, Users, Wallet } from 'lucide-react';
+import { ArrowUpRight, BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, CreditCard, Download, LayoutDashboard, PackageSearch, Printer, Search, ShieldCheck, Truck, UserPlus, Users, Wallet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PasswordField } from './auth';
 import { amount, api, listAll, statusName, type Order, type Shift } from './api';
 import { OrderTable } from './customer';
 import { NotificationDeliveries } from './notificationDeliveries';
 import { CatalogAdmin } from './catalogAdmin';
+import { ExchangeRates } from './exchangeRates';
 import { InventoryAdmin, PurchasingAdmin } from './inventoryAdmin';
 import { adminSections, has, type AdminGroup } from './access';
 import { Overview } from './dashboard';
@@ -53,7 +54,7 @@ export function Admin() {
 const sectionIcons: Record<string, ReactNode> = {
   overview: <LayoutDashboard size={18} />, orders: <ClipboardList size={18} />, payments: <CreditCard size={18} />, shifts: <Wallet size={18} />,
   reports: <BarChart3 size={18} />, inventory: <Boxes size={18} />, catalog: <PackageSearch size={18} />, purchases: <Truck size={18} />,
-  notifications: <Bell size={18} />, audit: <ShieldCheck size={18} />, staff: <Users size={18} />,
+  notifications: <Bell size={18} />, currency: <CircleDollarSign size={18} />, audit: <ShieldCheck size={18} />, staff: <Users size={18} />,
 };
 
 function Workspace() {
@@ -62,7 +63,7 @@ function Workspace() {
   const sections = adminSections(user);
   const screens: Record<string, ReactNode> = {
     overview: <Overview />, orders: <Orders />, inventory: <InventoryAdmin />, catalog: <CatalogAdmin />, purchases: <PurchasingAdmin />, reports: <Reports />,
-    payments: <Payments />, notifications: <NotificationDeliveries />, shifts: <CashShifts />, audit: <Audit />, staff: <StaffMembers />,
+    payments: <Payments />, notifications: <NotificationDeliveries />, currency: <ExchangeRates />, shifts: <CashShifts />, audit: <Audit />, staff: <StaffMembers />,
   };
   const groups: { value: AdminGroup; name?: string }[] = [
     { value: 'overview' }, { value: 'sales', name: tr('Sales', 'ការលក់') },

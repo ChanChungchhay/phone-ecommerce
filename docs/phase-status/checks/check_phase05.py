@@ -109,9 +109,10 @@ single = re.findall(r"\btr\((['`])(?:(?!\1).)*\1\)", editor)
 check("catalog editor: every tr() call has English and Khmer text", not single, str(single[:3]))
 photos = text("frontend/src/photoLinks.tsx")
 check("photo field: preview with move and remove buttons", all(part in photos for part in ["photo-order", "later`", "earlier`", "Remove photo"]))
-shop = text("frontend/src/catalog.tsx")
+# Phase 07 split the shop into catalog.tsx (cards, compare) and product.tsx (detail page); read both.
+shop = text("frontend/src/catalog.tsx") + text("frontend/src/product.tsx")
 check("shop: spec labels from definitions and unknown values shown as unknown",
-      "useSpecDefinitions" in shop and "tr('Unknown', 'មិនស្គាល់')" in shop)
+      ("useSpecDefinitions" in shop or "useSpecText" in shop) and "tr('Unknown', 'មិនស្គាល់')" in shop)
 check("shop: comparison marks differences", "differs-tag" in shop and "Show only differences" in shop)
 check("shop: used-unit labels never hide unknown battery health", "Battery health unknown" in shop)
 store = text("frontend/src/store.tsx")

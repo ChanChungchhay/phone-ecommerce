@@ -4,19 +4,35 @@ from urllib.parse import urlsplit
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import URLValidator
 from django.db import IntegrityError, transaction
-from django.db.models import F, Min, Prefetch, Q, Sum, Value
+from django.db.models import Case, Count, DecimalField, F, Min, Prefetch, Q, Sum, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.text import slugify
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .access import allowed
 from .media import is_catalog_media_url
-from .models import AuditEvent, Brand, Category, DeviceUnit, Inventory, Location, Product, SpecDefinition, Variant
+from .models import AuditEvent, Brand, Category, DeviceUnit, ExchangeRate, Inventory, Location, Product, SpecDefinition, Variant
+
+
+def current_exchange_rate():
+    """The latest owner-entered rate already in effect (D-12), or None when none has been set."""
+    return ExchangeRate.objects.filter(effective_from__lte=timezone.now()).order_by("-effective_from", "-id").first()
+
+
+def storage_size(label):
+    """Sort key for storage labels such as "128 GB" or "1 TB"; unknown labels sort last by text."""
+    parts = label.upper().split()
+    try:
+        size = float(parts[0]) * (1024 if len(parts) > 1 and parts[1].startswith("TB") else 1)
+    except (IndexError, ValueError):
+        return (1, label)
+    return (0, size)
 
 
 def catalog_variants(*, include_inactive=False):
@@ -121,10 +137,26 @@ class StaffProductSerializer(AdminProductSerializer):
     variants = StaffVariantSerializer(source="catalog_variants", many=True, read_only=True)
 
 
+class CountedBrandSerializer(BrandSerializer):
+    product_count = serializers.IntegerField(read_only=True, help_text="Products on sale now.")
+
+    class Meta(BrandSerializer.Meta):
+        fields = [*BrandSerializer.Meta.fields, "product_count"]
+
+
+class CountedCategorySerializer(CategorySerializer):
+    product_count = serializers.IntegerField(read_only=True, help_text="Products on sale now.")
+
+    class Meta(CategorySerializer.Meta):
+        fields = [*CategorySerializer.Meta.fields, "product_count"]
+
+
 class CatalogMetadataSerializer(serializers.Serializer):
-    brands = BrandSerializer(many=True)
-    categories = CategorySerializer(many=True)
+    brands = CountedBrandSerializer(many=True)
+    categories = CountedCategorySerializer(many=True)
     specifications = SpecDefinitionSerializer(many=True)
+    storages = serializers.ListField(child=serializers.CharField())
+    conditions = serializers.ListField(child=serializers.ChoiceField(choices=Variant.Condition.choices))
 
 
 class CatalogMetadataView(generics.GenericAPIView):
@@ -133,10 +165,16 @@ class CatalogMetadataView(generics.GenericAPIView):
     serializer_class = CatalogMetadataSerializer
 
     def get(self, request):
+        # Counts let the shop hide brands and categories with nothing on sale; the admin editor lists them all.
+        on_sale = Count("products", filter=Q(products__in=products().values("pk")), distinct=True)
+        on_sale_variants = Variant.objects.filter(active=True, product__in=products().values("pk"))
         return Response({
-            "brands": BrandSerializer(Brand.objects.order_by("name"), many=True).data,
-            "categories": CategorySerializer(Category.objects.order_by("name"), many=True).data,
+            "brands": CountedBrandSerializer(Brand.objects.annotate(product_count=on_sale).order_by("name"), many=True).data,
+            "categories": CountedCategorySerializer(Category.objects.annotate(product_count=on_sale).order_by("name"), many=True).data,
             "specifications": SpecDefinitionSerializer(SpecDefinition.objects.all(), many=True).data,
+            # Storage sizes and conditions on sale, for the shop's filters (smallest storage first).
+            "storages": sorted(set(on_sale_variants.exclude(storage="").values_list("storage", flat=True)), key=storage_size),
+            "conditions": sorted(set(on_sale_variants.values_list("condition", flat=True))),
         })
 
 
@@ -150,12 +188,53 @@ class CatalogFilters(serializers.Serializer):
     ordering = serializers.ChoiceField(choices=["price", "-price", "-created_at", "title", "-title", "best_sellers"], required=False)
     feature = serializers.CharField(max_length=60, required=False, allow_blank=True)
     spec = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    storage = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    featured = serializers.BooleanField(required=False, help_text="Only products the owner marked with a feature label.")
+    in_stock = serializers.BooleanField(required=False, help_text="Only products with a variant available now.")
+    ids = serializers.RegexField(
+        r"^[0-9]{1,10}(,[0-9]{1,10}){0,47}$", required=False,
+        help_text="Comma-separated product IDs (up to 48), for saved comparisons and wishlists.",
+    )
+    slugs = serializers.RegexField(
+        r"^[-a-zA-Z0-9_]{1,220}(,[-a-zA-Z0-9_]{1,220}){0,47}$", required=False,
+        help_text="Comma-separated product slugs (up to 48), for compatible accessories.",
+    )
+
+
+class CatalogPagination(PageNumberPagination):
+    page_size = 24
+    page_size_query_param = "page_size"
+    max_page_size = 48
+
+
+def usd_bounds(minimum, maximum, rate):
+    """Variants whose price falls in a US-dollar range; riel prices are compared through the current rate."""
+    in_usd = Q(currency="USD")
+    in_khr = Q(currency="KHR") if rate else Q(pk__in=[])
+    if minimum is not None:
+        in_usd &= Q(price__gte=minimum)
+        in_khr &= Q(price__gte=minimum * rate.rate) if rate else Q()
+    if maximum is not None:
+        in_usd &= Q(price__lte=maximum)
+        in_khr &= Q(price__lte=maximum * rate.rate) if rate else Q()
+    return in_usd | in_khr
+
+
+def usd_minimum_price(rate):
+    """Lowest active price in US dollars for ordering; riel-only products without a rate sort last."""
+    money = DecimalField(max_digits=18, decimal_places=4)
+    riel = F("variants__price") / Value(rate.rate, output_field=money) if rate else Value(None, output_field=money)
+    return Min(
+        Case(When(variants__currency="KHR", then=riel), default=F("variants__price"), output_field=money),
+        filter=Q(variants__active=True),
+    )
 
 
 class CatalogListView(generics.ListAPIView):
     authentication_classes = []
     permission_classes = [AllowAny]
     serializer_class = ProductSerializer
+    pagination_class = CatalogPagination
 
     @extend_schema(parameters=[CatalogFilters])
     def get(self, request, *args, **kwargs):
@@ -166,24 +245,40 @@ class CatalogListView(generics.ListAPIView):
         filters.is_valid(raise_exception=True)
         params = filters.validated_data
         queryset = products()
-        term = params.get("search")
-        if term:
-            matching_variants = Variant.objects.filter(active=True, sku__icontains=term).values("product_id")
+        # Every word must match somewhere ("iphone 128" finds the 128 GB iPhone); at most six words count.
+        for term in (params.get("search") or "").split()[:6]:
+            matching_variants = Variant.objects.filter(active=True).filter(
+                Q(sku__icontains=term) | Q(storage__icontains=term) | Q(color__icontains=term) | Q(name__icontains=term)
+            ).values("product_id")
             queryset = queryset.filter(
                 Q(title__icontains=term) | Q(title_km__icontains=term) | Q(brand__name__icontains=term)
-                | Q(description__icontains=term) | Q(specifications__icontains=term) | Q(pk__in=matching_variants)
+                | Q(category__name__icontains=term) | Q(description__icontains=term) | Q(specifications__icontains=term)
+                | Q(pk__in=matching_variants)
             )
         for query_key, field in {"brand": "brand__slug", "category": "category__slug", "feature": "feature"}.items():
             if params.get(query_key):
                 queryset = queryset.filter(**{field: params[query_key]})
         if params.get("spec"):
             queryset = queryset.filter(specifications__icontains=params["spec"])
-        variant_filters = {"active": True}
-        for query_key, field in {"condition": "condition", "min_price": "price__gte", "max_price": "price__lte"}.items():
-            if params.get(query_key) not in (None, ""):
-                variant_filters[field] = params[query_key]
-        if len(variant_filters) > 1:
-            queryset = queryset.filter(pk__in=Variant.objects.filter(**variant_filters).values("product_id"))
+        if params.get("ids"):
+            queryset = queryset.filter(pk__in={int(value) for value in params["ids"].split(",")})
+        if params.get("featured"):
+            queryset = queryset.exclude(feature="")
+        if params.get("slugs"):
+            queryset = queryset.filter(slug__in=set(params["slugs"].split(",")))
+        # Condition, storage and price must hold for the same variant.
+        variant_filter = Q(active=True)
+        if params.get("condition"):
+            variant_filter &= Q(condition=params["condition"])
+        if params.get("storage"):
+            variant_filter &= Q(storage__iexact=params["storage"].strip())
+        rate = current_exchange_rate()
+        if params.get("min_price") is not None or params.get("max_price") is not None:
+            variant_filter &= usd_bounds(params.get("min_price"), params.get("max_price"), rate)
+        if params.get("in_stock"):
+            variant_filter &= Q(pk__in=Inventory.objects.filter(location__code="MAIN", on_hand__gt=F("reserved")).values("variant_id"))
+        if variant_filter != Q(active=True):
+            queryset = queryset.filter(pk__in=Variant.objects.filter(variant_filter).values("product_id"))
         ordering = params.get("ordering", "-created_at")
         if ordering == "best_sellers":
             return queryset.annotate(
@@ -191,8 +286,10 @@ class CatalogListView(generics.ListAPIView):
                     variants__order_lines__order__status="COMPLETED",
                 )), Value(0)),
             ).filter(sold_quantity__gt=0).order_by("-sold_quantity", "pk")
-        price_ordering = {"price": "minimum_price", "-price": "-minimum_price"}
-        return queryset.order_by(price_ordering.get(ordering, ordering), "pk")
+        if ordering in ("price", "-price"):
+            queryset = queryset.annotate(price_usd=usd_minimum_price(rate))
+            return queryset.order_by(F("price_usd").asc(nulls_last=True) if ordering == "price" else F("price_usd").desc(nulls_last=True), "pk")
+        return queryset.order_by(ordering, "pk")
 
 
 class CatalogDetailView(generics.RetrieveAPIView):

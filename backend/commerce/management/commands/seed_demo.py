@@ -7,7 +7,8 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from commerce.models import (
-    Brand, Category, DeviceIdentifier, DeviceUnit, Inventory, Location, Product, SpecDefinition, Supplier, User, Variant,
+    Brand, Category, DeviceIdentifier, DeviceUnit, ExchangeRate, Inventory, Location, Product, SpecDefinition, Supplier, User,
+    Variant,
 )
 from commerce.stock import apply_movement
 
@@ -212,4 +213,10 @@ class Command(BaseCommand):
         location, _ = Location.objects.get_or_create(code="MAIN", defaults={"name": "Main Store"})
         create_catalog(location, User.objects.get(username="owner"))
         Supplier.objects.get_or_create(name="Demo Mobile Supply", defaults={"email": "stock@example.test"})
+        if not ExchangeRate.objects.exists():
+            # Development only (D-12): the owner enters the real rate in admin; this one says it is a demo.
+            ExchangeRate.objects.create(
+                rate=Decimal("4100"), effective_from=timezone.now(), created_by=User.objects.get(username="owner"),
+                note="Demo rate from seed_demo, not a real rate.",
+            )
         self.stdout.write(self.style.SUCCESS("Sample accounts and catalog are ready."))

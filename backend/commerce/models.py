@@ -265,15 +265,15 @@ class DeviceIdentifier(models.Model):
 
 
 class AppendOnlyError(RuntimeError):
-    """Raised when code tries to change or delete a stock movement."""
+    """Raised when code tries to change or delete an append-only row (stock movements, exchange rates)."""
 
 
 class AppendOnlyQuerySet(models.QuerySet):
     def update(self, **kwargs):
-        raise AppendOnlyError("Stock movements are append-only.")
+        raise AppendOnlyError(f"{self.model.__name__} rows are append-only.")
 
     def delete(self):
-        raise AppendOnlyError("Stock movements are append-only.")
+        raise AppendOnlyError(f"{self.model.__name__} rows are append-only.")
 
 
 class StockMovement(models.Model):
@@ -515,3 +515,43 @@ class SerializedStockCount(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["inventory", "requested_by", "reference"], name="unique_serial_count_request"),
         ]
+
+
+class ExchangeRate(models.Model):
+    """Owner-entered riel per US dollar (D-12), used only for labelled display estimates.
+
+    Rows are never changed or deleted: a new rate is a new row, so the history shows which rate a
+    customer saw at any moment. The current rate is the latest one whose effective time has passed.
+    """
+
+    objects = AppendOnlyQuerySet.as_manager()
+
+    rate = models.DecimalField(max_digits=12, decimal_places=4)
+    effective_from = models.DateTimeField(db_index=True)
+    note = models.CharField(max_length=240, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-effective_from", "-id"]
+        constraints = [models.CheckConstraint(condition=models.Q(rate__gt=0), name="exchange_rate_positive")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise AppendOnlyError("ExchangeRate rows are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise AppendOnlyError("ExchangeRate rows are append-only.")
+
+
+class WishlistItem(models.Model):
+    """A product a signed-in person saved. Visitors keep their list in the browser until they sign in."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="wishlist_items")
+    product = models.ForeignKey(Product, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [models.UniqueConstraint(fields=["user", "product"], name="unique_wishlist_product")]

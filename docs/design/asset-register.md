@@ -36,9 +36,10 @@
 | A-14 | Empty-state illustrations | Empty and error states | To be drawn in Phase 07, original | Original work | Repository | — | Proposed |
 | A-15 | Map / store location | Support and pickup pages | Link to the owner's map listing | Link only, no embedded map tiles in V1 | — | — | Proposed |
 | A-16 | Policy and support text | `/policies/*`, `/support` | Owner / legal (D-04) | Owner-written | Approval date in content page (`is_policy_approved`) | — | Draft content only |
-| A-17 | Demo photos: `hero`, `iphone`, `samsung`, `pixel`, `honor`, `charger` (`frontend/public/images/*.webp`) | Home hero, category cards, fallback image for products without an uploaded photo | Unsplash, one page per photo (§6) | [Unsplash License](https://unsplash.com/license): free use, commercial included, no permission or attribution required. It covers the photographs, not the brands or logos shown in them | Source URLs, photographers and download date in §6. Save a copy of the license page with this row before release | Not required; credited in §6 | Verified for demo use. Maker logos are visible (Apple, Samsung, Google, Honor, Anker), which rule 3 does not allow without permission. The owner chose these photos on 2026-12-14 knowing this; confirm or replace before release (D-03) |
-| A-18 | Demo image `earbuds.webp` | Category card, fallback for audio products | Built-in image generator (see README) | Generated for this project | Repository | — | Placeholder |
+| A-17 | Demo photos: `hero`, `iphone`, `samsung`, `pixel`, `honor`, `charger` (`frontend/public/images/*.webp`), plus smaller copies made from them in Phase 07: `hero-768`, `hero-1280` and `*-480` (§6) | Home hero, category cards, fallback image for products without an uploaded photo | Unsplash, one page per photo (§6) | [Unsplash License](https://unsplash.com/license): free use, commercial included, no permission or attribution required. It covers the photographs, not the brands or logos shown in them | Source URLs, photographers and download date in §6. Save a copy of the license page with this row before release | Not required; credited in §6 | Verified for demo use. Maker logos are visible (Apple, Samsung, Google, Honor, Anker), which rule 3 does not allow without permission. The owner chose these photos on 2026-12-14 knowing this; confirm or replace before release (D-03) |
+| A-18 | Demo image `earbuds.webp`, and its 480 px copy `earbuds-480.webp` (Phase 07) | Category card, fallback for audio products | Built-in image generator (see README) | Generated for this project | Repository | — | Placeholder |
 | A-19 | Poppins (400, 600, 700, 800; Latin and Latin Extended) | All Latin text in the store app, POS and admin; Khmer text falls through to Kantumruy Pro (A-03). Owner's choice, 2026-12-14 | https://fonts.google.com/specimen/Poppins, self-hosted from the npm package `@fontsource/poppins` 5.3.1 (rule 5) | SIL Open Font License 1.1 | `frontend/node_modules/@fontsource/poppins/LICENSE`; copy it next to the font files if they are ever vendored | Not required in UI; keep license file | Verified (store app) |
+| A-20 | Image placeholder `placeholder.svg` (`frontend/public/images/`) | Shown when a product photo fails to load or a product has none | Drawn in Phase 07 (a grey phone outline on a dark square) | Original work for this project | Repository | — | Placeholder. Its accessible name is "Placeholder: image unavailable" (rule 2) |
 
 ## 4 Licensing checklist (per production asset)
 
@@ -102,4 +103,13 @@ Downloaded on 2026-12-14 from the Unsplash image service (images.unsplash.com) a
 Open points before release:
 
 - These are generic fallback images. A listing with no uploaded photo shows the brand's photo even when the model differs, for example the iPhone 16 Pro listing shows the iPhone 17 Pro photo. Upload a photo of each real SKU (A-08).
-- The files are single sizes, so product cards exceed the 40 KB card budget in §5.3. Generate `srcset` widths when the real photos are added.
+- Phase 07 made smaller copies with the same crop for `srcset` (resized and re-encoded as WebP, nothing else changed), so cards and the hero now fit the §5.3 budgets. On a data-saver or 2G connection the shop asks only for the smallest copy.
+
+  | Copy | Size | Weight |
+  | --- | --- | --- |
+  | `hero-768.webp` / `hero-1280.webp` | 768 × 432 / 1280 × 720 | 14 KB / 27 KB |
+  | `iphone-480.webp` | 480 × 390 | 9 KB |
+  | `samsung-480.webp`, `pixel-480.webp`, `honor-480.webp` | 480 × 480 | 14 KB, 18 KB, 12 KB |
+  | `charger-480.webp`, `earbuds-480.webp` (A-18) | 480 × 480 | 5 KB, 6 KB |
+
+  Generate the same widths for the real product photos when they are added (A-08).

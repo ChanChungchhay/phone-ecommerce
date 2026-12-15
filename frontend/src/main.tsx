@@ -1,7 +1,9 @@
 import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes, useParams } from 'react-router-dom';
-import { Compare, Home, ProductDetail, Shop, Wishlist } from './catalog';
+import { Compare, Home, Wishlist } from './catalog';
+import { ProductDetail } from './product';
+import { BrandShop, CategoryShop, Shop } from './shop';
 import { PasswordReset, StaffSignIn } from './auth';
 import { Account, Cart, Checkout, OrderDetail, Support } from './customer';
 import { StoreProvider, useStore } from './store';
@@ -21,6 +23,7 @@ import './base.css';
 import './storefront.css';
 import './premium.css';
 import './panels.css';
+import './discovery.css';
 
 const POS = lazy(() => import('./pos').then((module) => ({ default: module.POS })));
 const Admin = lazy(() => import('./admin').then((module) => ({ default: module.Admin })));
@@ -50,6 +53,8 @@ createRoot(document.getElementById('root')!).render(
           <Route element={<Shell />}>
             <Route index element={<Home />} />
             <Route path="shop" element={<Shop />} />
+            <Route path="brands/:slug" element={<BrandShop />} />
+            <Route path="categories/:slug" element={<CategoryShop />} />
             <Route path="products/:slug" element={<ProductRoute />} />
             <Route path="compare" element={<Compare />} />
             <Route path="wishlist" element={<Wishlist />} />

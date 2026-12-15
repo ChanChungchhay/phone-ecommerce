@@ -29,7 +29,8 @@ function quickCash(total: string, currency: string) {
 }
 
 function Sale() {
-  const { products, loading, catalogError, refresh, lang, tr, user, mockKhqrEnabled } = useStore();
+  const { products, loading, catalogError, refresh, ensureProducts, lang, tr, user, mockKhqrEnabled } = useStore();
+  useEffect(() => { ensureProducts(); }, [ensureProducts]);
   const [shift, setShift] = useState<Shift | null>(null);
   const [shiftHistory, setShiftHistory] = useState<Shift[]>([]);
   const [search, setSearch] = useState('');

@@ -143,7 +143,8 @@ register = text("docs/business/decision-register.md")
 row = re.search(r"^\| D-18 \|.*$", register, re.M)
 check("decision register: D-18 approved with date and evidence",
       row is not None and "| Approved |" in row.group(0) and "2026-12-15" in row.group(0) and "phase-06.md" in row.group(0))
-check("decision register: summary counts", "**5 Approved** · 35 Proposed · 7 Blocked" in register)
+# The counts change as later phases approve decisions; check_phase00.py checks them against the rows.
+check("decision register: summary counts present", re.search(r"\*\*\d+ Approved\*\* · \d+ Proposed · \d+ Blocked", register) is not None)
 api = text("docs/api/README.md")
 check("API guide: inventory and purchasing as built", "## Inventory and purchasing (as built in Phase 06)" in api)
 check("ADR-0002: Phase 06 outcome", "## Phase 06 outcome" in text("docs/architecture/adr/ADR-0002-shared-stock-engine.md"))

@@ -94,7 +94,7 @@ Rules enforced on save:
 - **Publishing:** a published product needs at least one photo and at least one active variant priced above zero, all in one currency. Failures return `400` with the reasons under `published`.
 - **Archive:** `{"archived": true}` unpublishes the product and hides it from the shop, POS and checkout while keeping its orders, stock and history; `{"archived": false}` restores it as a draft. Both are audited (`CATALOG_ARCHIVED`, `CATALOG_RESTORED`). The database refuses a row that is both archived and published.
 
-Known gaps against the target contract: money is still a decimal string with a separate `currency` field rather than a money object; the public catalog returns each variant's exact `available` count instead of a stock label (kept on purpose: see the Phase 06 owner decision below); and lists use Django REST framework page-number pages of 24 (`?page=`), returning `{count, next, previous, results}`, with no `page_size` parameter yet.
+Known gaps against the target contract: money is still a decimal string with a separate `currency` field rather than a money object; the public catalog returns each variant's exact `available` count instead of a stock label (kept on purpose: see the Phase 06 owner decision below); and lists use Django REST framework page-number pages of 24 (`?page=`), returning `{count, next, previous, results}`. Phase 07 added `page_size` to the product list (up to 48); see below.
 
 ## Inventory and purchasing (as built in Phase 06)
 
@@ -121,6 +121,27 @@ Rules:
 - **Public stock (owner decision, Phase 06):** the shop keeps showing the exact available count. Device identifiers are never public.
 - **Busy database:** a lock timeout or deadlock is retried up to three times; after that the answer is `409` "The database was busy. Retry the same request."
 - **Payment-uncertain holds:** the expiry job never releases a hold that has an unfinished payment attempt; it reports how many it left for payment review.
+
+## Storefront discovery, exchange rate and wishlist (as built in Phase 07)
+
+Paths are under `/api/v1/`. Phase 07 extends the Phase 05 catalog for the shop, brand and category pages, comparison and the wishlist.
+
+| Endpoint | Who | What |
+| --- | --- | --- |
+| `GET catalog/products/` | anyone | New filters: `storage` (for example `256 GB`), `in_stock=true` (a variant with main-store stock above its reservations), `featured=true` (products with a feature label), `ids=3,7,9` and `slugs=a,b` (up to 48 each, used by comparison, the wishlist and compatible accessories). Condition, storage, price and in-stock apply to **the same variant**, so `condition=USED&max_price=700` means a used variant under 700. `search` splits into words (up to 6); every word must match the title, Khmer title, brand, category, description, specifications, or a variant's SKU, storage, colour or name. `page_size` is optional, up to 48 (default 24). |
+| `GET catalog/metadata/` | anyone | Adds `storages` (sizes on sale, smallest first), `conditions` on sale (`NEW`, `USED`), and `product_count` on each brand and category (products on sale). Menus hide entries with no products. |
+| `GET catalog/exchange-rate/` | anyone | The rate in use: `{id, base_currency: "USD", quote_currency: "KHR", rate, effective_from, source: "MANUAL"}`. `404` when the owner has not set one; the shop then shows prices in their own currency only. |
+| `GET/POST admin/exchange-rates/` | `manage_exchange_rate` (owner by default; the owner may grant it to a person) | History, newest first, with `note`, who set it, when, and which row is `current`. POST `{rate, effective_from?, note?}`: `rate` from 1,000 to 10,000 riel per US dollar; `effective_from` defaults to now, may be up to 90 days ahead, and not in the past. Rates are append-only (no edit or delete; `405`). Each one is audited as `EXCHANGE_RATE_SET`. |
+| `GET/POST wishlist/`, `DELETE wishlist/{id}/` | signed-in customer or staff (own list only) | GET lists saved products that are still on sale (others stay saved but hidden until they return). POST `{product_slug}`: `201` when added, `200` when already saved, `400` when the product is not on sale or the list holds 100 items. DELETE another person's item is `404`. |
+
+Rules:
+
+- **KHR estimates (D-12, approved Phase 07):** the owner enters the rate in admin; each change is kept with its start time and is never edited. The shop uses the latest rate that has started to show "≈" estimates in the other currency and says which rate and date it used. Customers always pay in the product's own currency, so no order converts money and no order stores a rate yet.
+- **Price filters across currencies:** `min_price` and `max_price` are US dollars. KHR-priced variants are compared through the current rate; with no rate they are left out of a price filter. Price ordering uses the same conversion.
+- **Wishlist across devices (owner decision, Phase 07):** visitors keep a list on the device (up to 100). At sign-in the app adds those items to the account and clears the device list. The wishlist is not a reservation.
+- **Availability is information.** The shop refetches stock when a page regains focus and every minute on a product page; checkout checks stock again.
+
+Differences from [openapi.yaml](openapi.yaml): the wishlist takes `product_slug` only (no `variant_ref`); a rate input has `note` instead of `decision_ref`, and `effective_from` is optional; the public rate is at `catalog/exchange-rate/`; there is no `catalog/facets`, `catalog/compare` or `catalog/availability` endpoint (comparison uses `ids=`, facets come from `catalog/metadata/`).
 
 ## Idempotency
 

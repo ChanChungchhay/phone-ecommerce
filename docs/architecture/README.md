@@ -30,7 +30,7 @@ These proposed defaults from the [decision register](../business/decision-regist
 | Decision | Assumed default | Cost if changed |
 | --- | --- | --- |
 | D-05 | One location (`MAIN`) and one register; data model is location-aware; no transfers | Low: location columns already exist |
-| D-10 (approved), D-12, D-13 | One price currency per SKU, USD or KHR (D-10 as approved); one currency per order and payment; owner-entered KHR rate for labeled estimates only; rounding once at the total | Low: money objects already carry currency |
+| D-10 (approved), D-12 (approved), D-13 | One price currency per SKU, USD or KHR (D-10 as approved); one currency per order and payment; owner-entered KHR rate for labeled estimates only; rounding once at the total | Low: money objects already carry currency |
 | D-21 | Online KHQR hold 15 minutes, bounded extensions while the provider reports pending | Policy value only |
 | D-22 | Pay-at-pickup hold 48 hours | Policy value only |
 | D-25 | Custody leaves the store at dispatch | Medium: changes when on-hand is deducted for delivery |

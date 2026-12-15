@@ -12,7 +12,8 @@ ROLE_CAPABILITIES = {
     User.Role.STOCK_KEEPER: {"read_inventory", "receive_purchase", "request_adjustment"},
     User.Role.CUSTOMER: set(),
 }
-CAPABILITIES = set.union(set(), *ROLE_CAPABILITIES.values()) | {"manage_roles", "read_audit"}
+# Owner-only by default; the owner may grant them to a person (manage_roles excepted).
+CAPABILITIES = set.union(set(), *ROLE_CAPABILITIES.values()) | {"manage_roles", "read_audit", "manage_exchange_rate"}
 
 
 def allowed(user, capability):

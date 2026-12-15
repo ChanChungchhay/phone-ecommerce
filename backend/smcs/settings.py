@@ -159,6 +159,8 @@ SPECTACULAR_SETTINGS = {
         # Phase 06 added a second "kind" choice set; both names are pinned so the Phase 05 name stays.
         "KindEnum": "commerce.models.SpecDefinition.Kind",
         "StockActionKind": "commerce.models.StockAction.Kind",
+    # Phase 07: the catalog metadata lists conditions on sale with the variant's choice set.
+    "ConditionEnum": "commerce.models.Variant.Condition",
         "RoleEnum": "commerce.models.User.Role",
         "StaffRole": "commerce.account_views.STAFF_ROLE_CHOICES",
     },

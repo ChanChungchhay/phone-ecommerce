@@ -1,8 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { amount, api, listAll, SIGNED_OUT, type CartLine, type Product, type User, type Variant } from './api';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { amount, api, ApiError, listAll, rows, SIGNED_OUT, type CartLine, type Product, type User, type Variant } from './api';
+import { estimate, forgetCatalog, type ExchangeRate } from './catalog-data';
 
 export type DisplayCurrency = 'actual' | 'USD' | 'KHR';
-export const demoKhrPerUsd = 4100;
+export type WishlistItem = { id: number; product: Product; added_at: string };
+const WISHLIST_LIMIT = 100;
 
 function useSaved<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(() => {
@@ -27,16 +29,29 @@ function useStoreValue() {
   const [catalogError, setCatalogError] = useState('');
   const [notice, setNotice] = useState('');
   const [mockKhqrEnabled, setMockKhqrEnabled] = useState(false);
+  // The owner's USD→KHR rate (D-12); null when none is set, and then no estimate is shown.
+  const [rate, setRate] = useState<ExchangeRate | null>(null);
+  // A signed-in person's wishlist lives in their account; null until it has loaded.
+  const [accountWishlist, setAccountWishlist] = useState<WishlistItem[] | null>(null);
+  const productsWanted = useRef(false);
   const tr = (en: string, km: string) => lang === 'km' ? km : en;
 
-  const refresh = useCallback(async () => {
+  const loadProducts = useCallback(async () => {
+    productsWanted.current = true;
     setLoading(true);
     setCatalogError('');
     try {
-      setProducts(await listAll<Product>('catalog/products/'));
+      setProducts(await listAll<Product>('catalog/products/?page_size=48'));
     } catch (error) { setCatalogError((error as Error).message); }
     finally { setLoading(false); }
   }, []);
+  /** The full product list is only for staff screens (POS); storefront pages ask the server per page. */
+  const ensureProducts = useCallback(() => { if (!productsWanted.current) void loadProducts(); }, [loadProducts]);
+  /** After a sale or order: forget cached catalog pages and reload the full list if a screen uses it. */
+  const refresh = useCallback(async () => {
+    forgetCatalog();
+    if (productsWanted.current) await loadProducts();
+  }, [loadProducts]);
   const getSession = useCallback(async () => {
     // Sign-in tokens from versions before Phase 04 are no longer used; remove any left in this tab.
     sessionStorage.removeItem('smcs.token');
@@ -45,7 +60,40 @@ function useStoreValue() {
     catch { setUser(null); }
     finally { setSession(false); }
   }, []);
-  useEffect(() => { void refresh(); void getSession(); }, [refresh, getSession]);
+  useEffect(() => { void getSession(); }, [getSession]);
+  const reloadRate = useCallback(() => api<ExchangeRate>('catalog/exchange-rate/').then(setRate).catch((error) => {
+    if (error instanceof ApiError && error.status === 404) setRate(null);
+  }), []);
+  useEffect(() => {
+    let checked = 0;
+    // The rate rarely changes: ask at start and again when the tab comes back after 15 minutes.
+    const load = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - checked < 15 * 60_000) return;
+      checked = Date.now();
+      void reloadRate();
+    };
+    load();
+    document.addEventListener('visibilitychange', load);
+    return () => document.removeEventListener('visibilitychange', load);
+  }, [reloadRate]);
+  // At sign-in, items saved on this device move into the account, then the device list is cleared.
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) { setAccountWishlist(null); return; }
+    let live = true;
+    (async () => {
+      const local = JSON.parse(localStorage.getItem('smcs.wishlist') || '[]') as number[];
+      if (Array.isArray(local) && local.length) {
+        const ids = local.filter((id) => Number.isInteger(id)).slice(0, 48);
+        const found = ids.length ? rows(await api<{ results: Product[] }>('catalog/products/?page_size=48&ids=' + ids.join(','))) : [];
+        for (const product of found) await api('wishlist/', { json: { product_slug: product.slug } }).catch(() => undefined);
+        if (live) setWishlist([]);
+      }
+      const items = await api<WishlistItem[]>('wishlist/');
+      if (live) setAccountWishlist(items);
+    })().catch(() => { if (live) setAccountWishlist([]); });
+    return () => { live = false; };
+  }, [userId, setWishlist]);
   useEffect(() => {
     if (!user) return;
     const ended = () => {
@@ -95,26 +143,53 @@ function useStoreValue() {
       if (line.variant.id !== id || line.unitId !== unitId) return [line];
       if (quantity <= 0) return [];
       const latest = products.flatMap((product) => product.variants).find((variant) => variant.id === id);
+      // Without the full list (storefront), the line keeps the availability it was added with; checkout checks again.
       const others = current.filter((item) => item.variant.id === id && item.unitId !== unitId).reduce((sum, item) => sum + item.quantity, 0);
       const available = Math.max(line.quantity, (latest?.available ?? line.variant.available) - others);
       return [{ ...line, quantity: unitId ? 1 : Math.min(quantity, available) }];
     }));
   }
 
+  /** A price in the reader's display currency. Converted prices are estimates, marked with ≈; checkout uses the product's own currency. */
   function catalogAmount(value: string | number, actual = 'USD') {
     if (currency === 'actual' || currency === actual) return amount(value, actual, lang);
-    const estimate = currency === 'KHR' ? Number(value) * demoKhrPerUsd : Number(value) / demoKhrPerUsd;
-    return '≈ ' + amount(estimate, currency, lang);
+    const converted = estimate(value, actual, currency, rate?.rate);
+    return converted === null ? amount(value, actual, lang) : '≈ ' + amount(converted, currency, lang);
   }
 
-  const toggleWishlist = (id: number) => setWishlist((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  const savedIds = user ? (accountWishlist ?? []).map((item) => item.product.id) : wishlist;
+  async function toggleWishlist(product: Product) {
+    const name = lang === 'km' && product.title_km || product.name;
+    if (!user) {
+      if (!wishlist.includes(product.id) && wishlist.length >= WISHLIST_LIMIT) { setNotice(tr('Your wishlist is full. Remove an item first.', 'បញ្ជីចំណូលចិត្តពេញហើយ។ សូមដកចេញមួយសិន។')); return; }
+      setWishlist((current) => current.includes(product.id) ? current.filter((value) => value !== product.id) : [...current, product.id]);
+      setNotice(wishlist.includes(product.id) ? tr(`Removed ${name} from your wishlist.`, `បានដក ${name} ពីបញ្ជីចំណូលចិត្ត។`) : tr(`Saved ${name} to your wishlist.`, `បានរក្សាទុក ${name} ក្នុងបញ្ជីចំណូលចិត្ត។`));
+      return;
+    }
+    const existing = accountWishlist?.find((item) => item.product.id === product.id);
+    try {
+      if (existing) {
+        setAccountWishlist((current) => (current ?? []).filter((item) => item.id !== existing.id));
+        await api('wishlist/' + existing.id + '/', { method: 'DELETE' }).catch((error) => { if (!(error instanceof ApiError && error.status === 404)) throw error; });
+        setNotice(tr(`Removed ${name} from your wishlist.`, `បានដក ${name} ពីបញ្ជីចំណូលចិត្ត។`));
+      } else {
+        const item = await api<WishlistItem>('wishlist/', { json: { product_slug: product.slug } });
+        setAccountWishlist((current) => [item, ...(current ?? []).filter((entry) => entry.id !== item.id)]);
+        setNotice(tr(`Saved ${name} to your wishlist.`, `បានរក្សាទុក ${name} ក្នុងបញ្ជីចំណូលចិត្ត។`));
+      }
+    } catch (error) {
+      setNotice((error as Error).message);
+      setAccountWishlist(await api<WishlistItem[]>('wishlist/').catch(() => accountWishlist));
+    }
+  }
   const toggleCompare = (id: number) => {
     if (compare.length >= 3 && !compare.includes(id)) { setNotice(tr('Compare up to three phones.', 'ប្រៀបធៀបទូរសព្ទរហូតដល់បី។')); return; }
     setCompare((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
   };
   return {
-    lang, setLang, theme, setTheme, currency, setCurrency, catalogAmount, tr, user, setUser, session, getSession, products, loading, catalogError, refresh,
-    cart, setCart, add, changeQty, wishlist, toggleWishlist, compare, toggleCompare, notice, setNotice, mockKhqrEnabled,
+    lang, setLang, theme, setTheme, currency, setCurrency, catalogAmount, rate, reloadRate, tr, user, setUser, session, getSession,
+    products, loading, catalogError, refresh, ensureProducts,
+    cart, setCart, add, changeQty, wishlist: savedIds, accountWishlist, toggleWishlist, compare, setCompare, toggleCompare, notice, setNotice, mockKhqrEnabled,
   };
 }
 
