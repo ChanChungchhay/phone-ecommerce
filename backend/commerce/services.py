@@ -9,23 +9,21 @@ from uuid import uuid4
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import F, Sum
+from django.db.models import Sum
 from django.utils import timezone
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from operations.models import CashEntry
 from operations.services import enqueue_order_event, record_cash
 
 from .access import allowed
 from .models import (
-    AuditEvent, DeviceUnit, Inventory, Location, Order, OrderLine, PaymentAttempt,
-    PaymentEvent, RefundRecord, ReturnRecord, StockMovement, Variant, WarrantyRecord,
+    AuditEvent, DeviceUnit, Order, OrderLine, PaymentAttempt,
+    PaymentEvent, RefundRecord, ReturnRecord, Variant, WarrantyRecord,
 )
+from .stock import Conflict, apply_movement, lock_balances, sale_cost
 
-
-class Conflict(APIException):
-    status_code = 409
-    default_code = "conflict"
+__all__ = ["Conflict"]  # Conflict lives in commerce.stock; re-exported for existing imports.
 
 
 ZERO = Decimal("0.00")
@@ -63,36 +61,13 @@ def _locked_order(order_id):
 
 
 def _locked_balances(variant_ids):
-    main_location = Location.objects.filter(code="MAIN").values_list("pk", flat=True).first()
-    if main_location is None:
-        return {}
-    return {
-        balance.variant_id: balance
-        for balance in Inventory.objects.select_for_update()
-        .filter(variant_id__in=set(variant_ids), location_id=main_location)
-        .order_by("variant_id")
-    }
+    return lock_balances(variant_ids)
 
 
-def _move(balance, *, on_hand_change=0, reserved_change=0, kind, count, order, actor, reason):
-    before_on_hand = balance.on_hand
-    before_reserved = balance.reserved
-    after_on_hand = before_on_hand + on_hand_change
-    after_reserved = before_reserved + reserved_change
-    if after_on_hand < after_reserved or after_reserved < 0:
-        raise Conflict("The requested stock is unavailable.")
-    updated = Inventory.objects.filter(
-        pk=balance.pk, on_hand=before_on_hand, reserved=before_reserved,
-    ).update(on_hand=F("on_hand") + on_hand_change, reserved=F("reserved") + reserved_change)
-    if not updated:
-        raise Conflict("Stock changed while this order was being updated. Retry the request.")
-    balance.on_hand = after_on_hand
-    balance.reserved = after_reserved
-    StockMovement.objects.create(
-        variant_id=balance.variant_id, location_id=balance.location_id, kind=kind, quantity=count,
-        before_on_hand=before_on_hand, after_on_hand=after_on_hand,
-        before_reserved=before_reserved, after_reserved=after_reserved,
-        actor=actor, reference=order.number, reason=reason,
+def _move(balance, *, on_hand_change=0, reserved_change=0, quarantined_change=0, kind, count, order, actor, reason, cost_in=None):
+    apply_movement(
+        balance, on_hand=on_hand_change, reserved=reserved_change, quarantined=quarantined_change,
+        kind=kind, quantity=count, reference=order.number, reason=reason, actor=actor, cost_in=cost_in,
     )
 
 
@@ -118,6 +93,8 @@ def _reserve_line(line, item, balance, explicit_units, actor):
         )
         if updated != line.quantity:
             raise Conflict("A device was allocated while this order was being updated.")
+        line.unit_cost = sale_cost(line.variant, units=DeviceUnit.objects.filter(pk__in=unit_ids))
+        line.save(update_fields=["unit_cost"])
     _move(
         balance, reserved_change=line.quantity, kind="RESERVE", count=line.quantity,
         order=line.order, actor=actor, reason="Order accepted",
@@ -219,8 +196,9 @@ def _complete(order, actor):
     balances = _locked_balances(line.variant_id for line in lines)
     fulfilled_at = timezone.now()
     for line in lines:
+        units = ()
         if line.variant.track_serial:
-            units = list(DeviceUnit.objects.select_for_update().filter(reserved_line=line, status="RESERVED"))
+            units = list(DeviceUnit.objects.select_for_update().filter(reserved_line=line, status="RESERVED").order_by("pk"))
             if len(units) != line.quantity:
                 raise Conflict(f"The reserved device allocation for {line.sku} is incomplete.")
             for unit in units:
@@ -229,6 +207,9 @@ def _complete(order, actor):
                 unit.reserved_line = None
                 unit.save(update_fields=["status", "sold_line", "reserved_line"])
                 _warranty(line, unit, timezone.localdate(fulfilled_at))
+        # D-18: the cost of goods sold is fixed when the sale is recognized.
+        line.unit_cost = sale_cost(line.variant, balances[line.variant_id], units)
+        line.save(update_fields=["unit_cost"])
         _move(
             balances[line.variant_id], on_hand_change=-line.quantity, reserved_change=-line.quantity,
             kind="SALE", count=line.quantity, order=order, actor=actor, reason="Order fulfilled",
@@ -296,7 +277,8 @@ def checkout(*, actor, data, channel):
         cumulative_discount = _discount_share(discount, line_total, subtotal)
         line = OrderLine.objects.create(
             order=order, variant=variant, name=f"{variant.product.title} · {variant.name}"[:240],
-            sku=variant.sku, quantity=item["quantity"], unit_price=variant.price, unit_cost=variant.cost,
+            sku=variant.sku, quantity=item["quantity"], unit_price=variant.price,
+            unit_cost=sale_cost(variant, balances[variant.pk]),
             discount=cumulative_discount - allocated_discount, warranty_months=variant.warranty_months,
         )
         allocated_discount = cumulative_discount
@@ -453,8 +435,6 @@ def _return(order, actor, data):
             unit.save(update_fields=["status", "sold_line", "reserved_line"])
     elif data.get("unit_id"):
         raise ValidationError({"unit_id": "This line is tracked by quantity."})
-    elif accepted and not restock:
-        Inventory.objects.filter(pk=balance.pk).update(quarantined=F("quarantined") + quantity)
     record = ReturnRecord.objects.create(
         order=order, line=line, status="ACCEPTED" if accepted else "REJECTED", quantity=quantity,
         reason=data["reason"], disposition=data["disposition"], actor=actor, unit=unit,
@@ -464,10 +444,15 @@ def _return(order, actor, data):
         on_hand_change = quantity if restock else 0
         if shipped_return:
             on_hand_change = 0 if restock else -quantity
+        quantity_tracked = not line.variant.track_serial
         _move(
             balance, on_hand_change=on_hand_change, reserved_change=-quantity if shipped_return else 0,
+            # Quantity-tracked custody is a counter; a serialized device carries its own status.
+            quarantined_change=quantity if quantity_tracked and not restock else 0,
             kind="RETURN" if restock else "RETURN_QUARANTINE", count=quantity,
             order=order, actor=actor, reason=data["reason"],
+            # A restocked item re-enters the moving average at the cost it was sold at (D-18).
+            cost_in=line.unit_cost if quantity_tracked and restock and not shipped_return else None,
         )
         if shipped_return:
             expected_count = OrderLine.objects.filter(order=order).aggregate(total=Sum("quantity"))["total"]
@@ -717,6 +702,18 @@ def resolve_mock_payment(*, order_id, actor, data):
     if order.payment_status == "REFUNDED" and refund_required:
         _notice(order, "PAYMENT_REFUNDED")
     return order
+
+
+def expired_holds_awaiting_payment():
+    """Expired holds the expiry job must not release: a payment attempt is still uncertain.
+
+    These stay reserved until payment review resolves the attempt (resolve_mock_payment
+    today, the provider resolver from Phase 09), which then cancels and releases safely.
+    """
+    return Order.objects.filter(
+        expires_at__lte=timezone.now(), status__in=["PENDING", "CONFIRMED", "PROCESSING", "READY_FOR_PICKUP"],
+        payment_attempts__status__in=UNCERTAIN_ATTEMPT_STATES,
+    ).distinct().count()
 
 
 def expire_due_orders(limit=500):

@@ -150,13 +150,22 @@ class Inventory(models.Model):
     location = models.ForeignKey(Location, on_delete=models.PROTECT)
     on_hand = models.PositiveIntegerField(default=0)
     reserved = models.PositiveIntegerField(default=0)
+    # Sellable stock is on_hand (reserved is part of it). quarantined is non-sellable custody of
+    # quantity-tracked items; serialized custody is the status of each DeviceUnit. Change these
+    # numbers only through commerce.stock.apply_movement.
     quarantined = models.PositiveIntegerField(default=0)
     low_stock_threshold = models.PositiveIntegerField(default=3)
+    # D-18: moving weighted average purchase cost of quantity-tracked stock, in the variant's
+    # currency. Null until the first receipt; the catalog cost is used until then.
+    average_cost = models.DecimalField(max_digits=18, decimal_places=4, null=True, blank=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["variant", "location"], name="unique_variant_stock"),
             models.CheckConstraint(condition=models.Q(reserved__lte=models.F("on_hand")), name="reserved_within_stock"),
+            models.CheckConstraint(
+                condition=models.Q(average_cost__isnull=True) | models.Q(average_cost__gte=0), name="average_cost_nonnegative",
+            ),
         ]
 
     @property
@@ -238,6 +247,9 @@ class DeviceUnit(models.Model):
     images = models.JSONField(default=list, blank=True)
     warranty_months = models.PositiveSmallIntegerField(null=True, blank=True)
     warranty_terms = models.TextField(blank=True)
+    # D-18: what this device cost on its purchase receipt. Null for devices recorded before
+    # Phase 06 or without a receipt; the catalog cost is used for those.
+    unit_cost = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(0)])
     reserved_line = models.ForeignKey(OrderLine, on_delete=models.PROTECT, null=True, blank=True, related_name="reserved_units")
     sold_line = models.ForeignKey(OrderLine, on_delete=models.PROTECT, null=True, blank=True, related_name="sold_units")
     created_at = models.DateTimeField(auto_now_add=True)
@@ -252,7 +264,23 @@ class DeviceIdentifier(models.Model):
     value = models.CharField(max_length=100, unique=True)
 
 
+class AppendOnlyError(RuntimeError):
+    """Raised when code tries to change or delete a stock movement."""
+
+
+class AppendOnlyQuerySet(models.QuerySet):
+    def update(self, **kwargs):
+        raise AppendOnlyError("Stock movements are append-only.")
+
+    def delete(self):
+        raise AppendOnlyError("Stock movements are append-only.")
+
+
 class StockMovement(models.Model):
+    """One immutable line of the stock ledger, written by commerce.stock.apply_movement."""
+
+    objects = AppendOnlyQuerySet.as_manager()
+
     variant = models.ForeignKey(Variant, on_delete=models.PROTECT, related_name="movements")
     location = models.ForeignKey(Location, on_delete=models.PROTECT)
     kind = models.CharField(max_length=30)
@@ -261,6 +289,9 @@ class StockMovement(models.Model):
     after_on_hand = models.PositiveIntegerField()
     before_reserved = models.PositiveIntegerField()
     after_reserved = models.PositiveIntegerField()
+    # Null on movements written before Phase 06, which did not record custody.
+    before_quarantined = models.PositiveIntegerField(null=True, blank=True)
+    after_quarantined = models.PositiveIntegerField(null=True, blank=True)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True)
     reference = models.CharField(max_length=120)
     reason = models.CharField(max_length=240)
@@ -268,6 +299,15 @@ class StockMovement(models.Model):
 
     class Meta:
         ordering = ["-id"]
+        indexes = [models.Index(fields=["variant", "location", "id"], name="movement_balance_idx")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise AppendOnlyError("Stock movements are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise AppendOnlyError("Stock movements are append-only.")
 
 
 class PaymentAttempt(models.Model):
@@ -416,8 +456,40 @@ class StockAdjustment(models.Model):
     requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="stock_requests")
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="approved_stock_requests")
     status = models.CharField(max_length=16, default="PENDING")
+    # Client reference that makes a repeated request return the first one instead of a copy.
+    reference = models.CharField(max_length=120)
     created_at = models.DateTimeField(auto_now_add=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["inventory", "requested_by", "reference"], name="unique_stock_adjustment_request"),
+        ]
+
+
+class StockAction(models.Model):
+    """A custody move outside a sale or receipt: quarantine, restock or write-off."""
+
+    class Kind(models.TextChoices):
+        QUARANTINE = "QUARANTINE", "Move to quarantine"
+        RESTOCK = "RESTOCK", "Return to sellable stock"
+        WRITE_OFF = "WRITE_OFF", "Write off"
+
+    inventory = models.ForeignKey(Inventory, on_delete=models.PROTECT, related_name="actions")
+    unit = models.ForeignKey(DeviceUnit, on_delete=models.PROTECT, null=True, blank=True, related_name="stock_actions")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    quantity = models.PositiveIntegerField()
+    reason = models.CharField(max_length=240)
+    reference = models.CharField(max_length=120)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="stock_actions")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["inventory", "reference"], name="unique_stock_action_reference"),
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="stock_action_positive_quantity"),
+        ]
 
 
 class SerializedStockCount(models.Model):

@@ -1,24 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowUpRight, BarChart3, Bell, Boxes, ClipboardList, CreditCard, Download, LayoutDashboard, Package, PackageSearch, Printer, Search, ShieldCheck, Truck, UserPlus, Users, Wallet } from 'lucide-react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowUpRight, BarChart3, Bell, Boxes, ClipboardList, CreditCard, Download, LayoutDashboard, PackageSearch, Printer, Search, ShieldCheck, Truck, UserPlus, Users, Wallet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PasswordField } from './auth';
-import { amount, api, listAll, newKey, statusName, type Order, type Shift } from './api';
+import { amount, api, listAll, statusName, type Order, type Shift } from './api';
 import { OrderTable } from './customer';
 import { NotificationDeliveries } from './notificationDeliveries';
 import { CatalogAdmin } from './catalogAdmin';
+import { InventoryAdmin, PurchasingAdmin } from './inventoryAdmin';
 import { adminSections, has, type AdminGroup } from './access';
 import { Overview } from './dashboard';
 import { StaffGate } from './pos';
-import { SerializedCount } from './SerializedCount';
-import { ReceiptDevices } from './receiptDevices';
 import { useStore } from './store';
 import { ErrorBox, Field, PageTitle, TableScroll } from './ui';
 
-type Inventory = { id: number; sku: string; variant: number; product: string; name: string; location: string; on_hand: number; reserved: number; available: number; low_stock_threshold: number; track_serial: boolean; quarantined: number };
-type Unit = { id: number; serial_number: string; status: string; condition_grade: string; battery_health?: number };
-type Supplier = { id: number; name: string; email: string; phone: string };
-type Purchase = { id: number; number: string; supplier_name: string; status: string; lines: { id: number; variant: number; sku: string; quantity: number; received: number; unit_cost?: string }[] };
-type Adjustment = { id: number; inventory: number; sku: string; observed_available: number; counted_available: number; reason: string; status: string };
 type ReportRow = Record<string, string | number> & { period: string; channel: string; currency: string };
 type Payment = { id: number; order_id: number; provider_reference: string; currency: string; amount: string; status: string; reason?: string };
 type Remittance = { id: number; order_id: number; reference: string; currency: string; amount: string; expected_amount: string; discrepancy: string };
@@ -67,7 +61,7 @@ function Workspace() {
   const [params] = useSearchParams();
   const sections = adminSections(user);
   const screens: Record<string, ReactNode> = {
-    overview: <Overview />, orders: <Orders />, inventory: <Stock />, catalog: <CatalogAdmin />, purchases: <Purchases />, reports: <Reports />,
+    overview: <Overview />, orders: <Orders />, inventory: <InventoryAdmin />, catalog: <CatalogAdmin />, purchases: <PurchasingAdmin />, reports: <Reports />,
     payments: <Payments />, notifications: <NotificationDeliveries />, shifts: <CashShifts />, audit: <Audit />, staff: <StaffMembers />,
   };
   const groups: { value: AdminGroup; name?: string }[] = [
@@ -106,146 +100,6 @@ function Orders() {
     <Field label={tr('Order number', 'លេខបញ្ជាទិញ')}><span className="input-icon"><Search size={18} /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></span></Field>
     <Field label={tr('Channel', 'ឆានែល')}><select value={channel} onChange={(event) => setChannel(event.target.value)}><option value="">{tr('All channels', 'ឆានែលទាំងអស់')}</option><option value="ONLINE">{tr('Online', 'អនឡាញ')}</option><option value="POS">POS</option></select></Field>
   </div><State loading={loading} error={error} empty={!filtered.length} /><OrderTable orders={filtered} /></section>;
-}
-
-function Stock() {
-  const { tr, user, refresh } = useStore();
-  const stock = useRows<Inventory>('admin/inventory/');
-  const [selected, setSelected] = useState<Inventory>();
-  const [query, setQuery] = useState('');
-  const [lowOnly, setLowOnly] = useState(false);
-  const [view, setView] = useState<'units' | 'movements'>('units');
-  function changed() { void stock.load(); void refresh(); }
-  const filtered = stock.data.filter((item) => (!lowOnly || item.available <= item.low_stock_threshold) && (item.sku + ' ' + item.name).toLowerCase().includes(query.trim().toLowerCase()));
-  return <div className="stack">
-    <section className="panel form-stack"><h2><Package size={23} /> {tr('Stock balances', 'បរិមាណស្តុក')}</h2>
-      <div className="inline-form"><Field label={tr('Product or SKU', 'ផលិតផល ឬ SKU')}><span className="input-icon"><Search size={18} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} /></span></Field>
-        <label className="check-field"><input type="checkbox" checked={lowOnly} onChange={(event) => setLowOnly(event.target.checked)} />{tr('Low stock only', 'ស្តុកទាបប៉ុណ្ណោះ')}</label></div>
-      <State loading={stock.loading} error={stock.error} empty={!filtered.length} />
-      <DataTable heading={[tr('Product / SKU', 'ផលិតផល / SKU'), tr('Location', 'ទីតាំង'), tr('On hand', 'ក្នុងដៃ'), tr('Reserved', 'បានកក់'), tr('Available', 'មានស្តុក'), tr('Quarantine', 'ដាក់ដោយឡែក'), tr('Actions', 'សកម្មភាព')]}
-        items={filtered.map((item) => ({ id: item.id, values: [<>{item.name}<small>{item.sku}</small></>, item.location, item.on_hand, item.reserved, <strong>{item.available}</strong>, item.quarantined,
-          <div className="button-row">{item.track_serial && <button className="plain-button" onClick={() => { setSelected(item); setView('units'); }}>{tr('Devices', 'ឧបករណ៍')}</button>}{(has(user, 'manage_inventory') || has(user, 'request_adjustment')) && <button className="plain-button" onClick={() => { setSelected(item); setView('movements'); }}>{tr('Movements', 'ចលនាស្តុក')}</button>}</div>] }))} />
-    </section>
-    {selected && (view === 'units' ? <Units key={selected.id} inventory={selected} close={() => setSelected(undefined)} /> : <MovementHistory key={selected.id} inventory={selected} close={() => setSelected(undefined)} />)}
-    {has(user, 'request_adjustment') && <Adjustments inventory={stock.data} changed={changed} />}
-    {(has(user, 'request_adjustment') || has(user, 'manage_inventory')) && <SerializedCount inventory={stock.data.filter((item) => item.track_serial)} changed={changed} />}
-  </div>;
-}
-
-function Units({ inventory, close }: { inventory: Inventory; close: () => void }) {
-  const { tr } = useStore();
-  const units = useRows<Unit>('admin/inventory/' + inventory.id + '/units/');
-  return <section className="panel form-stack"><h2>{inventory.sku} · {tr('Devices', 'ឧបករណ៍')}</h2><State loading={units.loading} error={units.error} empty={!units.data.length} />
-    <DataTable heading={['ID', tr('Serial', 'លេខស៊េរី'), tr('Status', 'ស្ថានភាព'), tr('Grade', 'ចំណាត់ថ្នាក់'), tr('Battery', 'ថ្ម')]} items={units.data.map((unit) => ({ id: unit.id, values: [unit.id, unit.serial_number, statusName(unit.status), unit.condition_grade || '—', unit.battery_health == null ? '—' : unit.battery_health + '%'] }))} />
-    <button className="button secondary" type="button" onClick={close}>{tr('Close', 'បិទ')}</button>
-  </section>;
-}
-
-function MovementHistory({ inventory, close }: { inventory: Inventory; close: () => void }) {
-  const { tr } = useStore();
-  const movements = useRows<{ id: number; kind: string; quantity: number; reason: string; reference: string; created_at: string }>('admin/inventory/' + inventory.id + '/movements/');
-  return <section className="panel form-stack"><h2>{inventory.sku} · {tr('Stock movements', 'ចលនាស្តុក')}</h2><State loading={movements.loading} error={movements.error} empty={!movements.data.length} />
-    <DataTable heading={[tr('Event', 'ព្រឹត្តិការណ៍'), tr('Quantity', 'ចំនួន'), tr('Reason', 'មូលហេតុ'), tr('Reference', 'ឯកសារយោង'), tr('Time', 'ពេលវេលា')]} items={movements.data.map((entry) => ({ id: entry.id, values: [statusName(entry.kind), entry.quantity, entry.reason, entry.reference, new Date(entry.created_at).toLocaleString()] }))} />
-    <button className="button secondary" type="button" onClick={close}>{tr('Close', 'បិទ')}</button>
-  </section>;
-}
-
-function Adjustments({ inventory, changed }: { inventory: Inventory[]; changed: () => void }) {
-  const { tr, user } = useStore();
-  const adjustments = useRows<Adjustment>('admin/adjustments/');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-  async function save(path: string, json: Record<string, unknown>) {
-    setBusy(true); setProblem('');
-    try { await api(path, { json }); await adjustments.load(); changed(); }
-    catch (error) { setProblem((error as Error).message); }
-    finally { setBusy(false); }
-  }
-  return <section className="panel form-stack"><h2>{tr('Stock counts', 'ការរាប់ស្តុក')}</h2><ErrorBox>{problem}</ErrorBox>
-    <form className="inline-form" onSubmit={(event) => { event.preventDefault(); void save('admin/adjustments/', Object.fromEntries(new FormData(event.currentTarget))); }}>
-      <Field label={tr('Quantity-tracked stock', 'ស្តុកគិតតាមចំនួន')}><select name="inventory" required><option value="">—</option>{inventory.filter((item) => !item.track_serial).map((item) => <option key={item.id} value={item.id}>{item.sku} ({item.available})</option>)}</select></Field>
-      <Field label={tr('Counted available', 'ចំនួនរាប់បាន')}><input name="counted_available" type="number" min="0" required /></Field>
-      <Field label={tr('Reason', 'មូលហេតុ')}><input name="reason" required /></Field><button className="button secondary" disabled={busy}>{tr('Request adjustment', 'ស្នើកែតម្រូវ')}</button>
-    </form>
-    <State loading={adjustments.loading} error={adjustments.error} empty={!adjustments.data.length} />
-    <DataTable heading={['SKU', tr('Available', 'មានស្តុក'), tr('Counted', 'បានរាប់'), tr('Reason', 'មូលហេតុ'), tr('Status', 'ស្ថានភាព')]} items={adjustments.data.map((entry) => ({ id: entry.id, values: [entry.sku, entry.observed_available, entry.counted_available, entry.reason, entry.status === 'PENDING' && has(user, 'manage_inventory') ? <div className="button-row">{['APPROVED', 'REJECTED'].map((decision) => <button type="button" key={decision} className="plain-button capital" disabled={busy} onClick={() => void save('admin/adjustments/' + entry.id + '/review/', { decision })}>{statusName(decision)}</button>)}</div> : statusName(entry.status)] }))} />
-  </section>;
-}
-
-function Purchases() {
-  const { tr, user, products, refresh } = useStore();
-  const purchases = useRows<Purchase>('admin/purchases/');
-  const suppliers = useRows<Supplier>('admin/suppliers/');
-  const stock = useRows<Inventory>('admin/inventory/');
-  const [receiving, setReceiving] = useState<{ purchase: Purchase; line: Purchase['lines'][number] }>();
-  const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [purchaseLines, setPurchaseLines] = useState(1);
-  const receiveKey = useRef({ payload: '', reference: newKey() });
-  const variants = new Map(products.flatMap((product) => product.variants.map((variant) => [variant.id, { ...variant, product: product.name }])));
-  const manage = has(user, 'manage_inventory') && has(user, 'see_cost');
-  async function post(path: string, json: unknown, after: () => void) {
-    setBusy(true); setProblem('');
-    try { await api(path, { json }); after(); }
-    catch (error) { setProblem((error as Error).message); }
-    finally { setBusy(false); }
-  }
-  function receive(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (uploading) return;
-    if (!receiving) return;
-    const form = new FormData(event.currentTarget);
-    try {
-      const accepted = Number(form.get('accepted'));
-      const rejected = Number(form.get('rejected'));
-      const descriptor = variants.get(receiving.line.variant) || stock.data.find((item) => item.variant === receiving.line.variant);
-      const inspections = JSON.parse(String(form.get('unit_details') || '{}')) as Record<string, Record<string, unknown>>;
-      const units = descriptor?.track_serial ? String(form.get('units') || '').split('\n').filter((entry) => entry.trim()).map((entry, index) => {
-        const [serial_number, ...imeis] = entry.split(',').map((segment) => segment.trim());
-        const serial = serial_number.toUpperCase();
-        const details = Object.hasOwn(inspections, serial) ? inspections[serial] : {};
-        return { ...details, serial_number, imeis: imeis.filter(Boolean), accepted: index < accepted };
-      }) : [];
-      const lines = [{ line: receiving.line.id, accepted, rejected, units }];
-      const payload = JSON.stringify(lines);
-      if (receiveKey.current.payload !== payload) receiveKey.current = { payload, reference: newKey() };
-      void post('admin/purchases/' + receiving.purchase.id + '/receive/', { lines, reference: receiveKey.current.reference }, () => {
-        setReceiving(undefined); void purchases.load(); void stock.load(); void refresh();
-      });
-    } catch (error) { setProblem((error as Error).message); }
-  }
-  return <div className="stack">
-    <ErrorBox>{problem}</ErrorBox>
-    <section className="panel form-stack"><h2>{tr('Purchase orders', 'បញ្ជាទិញចូល')}</h2>
-      <State loading={purchases.loading} error={purchases.error} empty={!purchases.data.length} />
-      <DataTable heading={[tr('Purchase order', 'បញ្ជាទិញចូល'), tr('Supplier', 'អ្នកផ្គត់ផ្គង់'), 'SKU', tr('Received / ordered', 'បានទទួល / បានបញ្ជាទិញ'), tr('Status', 'ស្ថានភាព'), tr('Receive', 'ទទួល')]}
-        items={purchases.data.flatMap((purchase) => purchase.lines.map((line) => ({ id: line.id, values: [purchase.number, purchase.supplier_name, line.sku, line.received + ' / ' + line.quantity, statusName(purchase.status), line.received < line.quantity && <button className="plain-button" type="button" disabled={uploading} onClick={() => setReceiving({ purchase, line })}>{tr('Receive', 'ទទួល')}</button>] })))} />
-      {receiving && <form className="form-stack" onSubmit={receive} key={receiving.line.id}><h3>{tr('Receive ', 'ទទួល ') + receiving.line.sku}</h3>
-        <div className="field-group"><Field label={tr('Accepted', 'បានទទួលយក')}><input name="accepted" type="number" min="0" required defaultValue="1" /></Field><Field label={tr('Rejected or quarantined', 'បដិសេធ ឬដាក់ដោយឡែក')}><input name="rejected" type="number" min="0" defaultValue="0" /></Field></div>
-        {(variants.get(receiving.line.variant)?.track_serial || stock.data.find((item) => item.variant === receiving.line.variant)?.track_serial) && <ReceiptDevices uploading={uploading} setUploading={setUploading} />}
-        <div className="button-row"><button className="button primary" disabled={busy || uploading}>{tr('Record receipt', 'កត់ត្រាការទទួល')}</button><button type="button" className="button secondary" disabled={uploading} onClick={() => setReceiving(undefined)}>{tr('Cancel', 'បោះបង់')}</button></div>
-      </form>}
-    </section>
-    {manage && <section className="panel form-stack"><h2>{tr('Create purchase order', 'បង្កើតការបញ្ជាទិញចូល')}</h2><form className="form-stack" onSubmit={(event) => {
-      event.preventDefault(); const formElement = event.currentTarget; const form = new FormData(formElement);
-      const lines = Array.from({ length: purchaseLines }, (_, index) => ({ variant: Number(form.get('variant' + index)), quantity: Number(form.get('quantity' + index)), unit_cost: form.get('cost' + index) }));
-      void post('admin/purchases/', { supplier: Number(form.get('supplier')), lines }, () => { formElement.reset(); setPurchaseLines(1); void purchases.load(); });
-    }}>
-      <Field label={tr('Supplier', 'អ្នកផ្គត់ផ្គង់')}><select name="supplier" required><option value="">—</option>{suppliers.data.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></Field>
-      {Array.from({ length: purchaseLines }, (_, index) => <div className="field-group" key={index}>
-        <Field label={tr('Product variant', 'ប្រភេទរងផលិតផល')}><select name={'variant' + index} required><option value="">—</option>{stock.data.map((item) => <option key={item.id} value={item.variant}>{item.name} · {item.sku}</option>)}</select></Field>
-        <Field label={tr('Quantity', 'ចំនួន')}><input name={'quantity' + index} type="number" min="1" required /></Field><Field label={tr('Unit cost', 'ថ្លៃដើមក្នុងមួយឯកតា')}><input name={'cost' + index} type="number" min="0" step="0.01" required /></Field>
-      </div>)}
-      <div className="button-row"><button type="button" className="button secondary" onClick={() => setPurchaseLines((current) => current + 1)}>{tr('Add line', 'បន្ថែមជួរ')}</button><button className="button primary" disabled={busy}>{tr('Create order', 'បង្កើតការបញ្ជាទិញ')}</button></div>
-    </form></section>}
-    <section className="panel form-stack"><h2>{tr('Suppliers', 'អ្នកផ្គត់ផ្គង់')}</h2><State loading={suppliers.loading} error={suppliers.error} empty={!suppliers.data.length} />
-      <DataTable heading={[tr('Name', 'ឈ្មោះ'), tr('Email', 'អ៊ីមែល'), tr('Phone', 'ទូរសព្ទ')]} items={suppliers.data.map((item) => ({ id: item.id, values: [item.name, item.email, item.phone] }))} />
-      {manage && <form className="inline-form" onSubmit={(event) => { event.preventDefault(); const form = event.currentTarget; void post('admin/suppliers/', Object.fromEntries(new FormData(form)), () => { form.reset(); void suppliers.load(); }); }}>
-        <Field label={tr('Supplier name', 'ឈ្មោះអ្នកផ្គត់ផ្គង់')}><input name="name" required /></Field><Field label={tr('Email', 'អ៊ីមែល')}><input name="email" type="email" /></Field><Field label={tr('Phone', 'ទូរសព្ទ')}><input name="phone" type="tel" /></Field><button className="button secondary" disabled={busy}>{tr('Add supplier', 'បន្ថែមអ្នកផ្គត់ផ្គង់')}</button>
-      </form>}
-    </section>
-  </div>;
 }
 
 function businessDate() {

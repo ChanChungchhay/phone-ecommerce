@@ -7,6 +7,7 @@ from .access import allowed
 from .inventory_views import require
 from .models import DeviceUnit, SerializedStockCount
 from .serialized_counts import count_discrepancies, inspect_unit, review_count, start_count, submit_count
+from .stock import run_with_lock_retry
 
 
 class CountUnitSerializer(serializers.Serializer):
@@ -86,10 +87,10 @@ class SerializedCountInventoryView(generics.GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
-        count, created = submit_count(
+        count, created = run_with_lock_retry(lambda: submit_count(
             inventory_id=pk, actor=request.user, reference=values["reference"], token=values["snapshot_token"],
             observed_unit_ids=values["observed_unit_ids"], reason=values["reason"],
-        )
+        ))
         return Response(CountSerializer(count).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
 
@@ -118,7 +119,7 @@ class SerializedCountReviewView(generics.GenericAPIView):
         require(request.user, "manage_inventory")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        count = review_count(count_id=pk, actor=request.user, **serializer.validated_data)
+        count = run_with_lock_retry(lambda: review_count(count_id=pk, actor=request.user, **serializer.validated_data))
         return Response(CountSerializer(count).data)
 
 
@@ -142,5 +143,7 @@ class SerializedUnitInspectionView(generics.GenericAPIView):
         require(request.user, "manage_inventory")
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        unit = inspect_unit(inventory_id=pk, unit_id=unit_id, actor=request.user, **serializer.validated_data)
+        unit = run_with_lock_retry(
+            lambda: inspect_unit(inventory_id=pk, unit_id=unit_id, actor=request.user, **serializer.validated_data),
+        )
         return Response(InspectedUnitSerializer(unit).data)

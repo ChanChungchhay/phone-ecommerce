@@ -1,0 +1,65 @@
+/* Phase 06 admin inventory and purchasing: balances, device details, ledger, receiving and suppliers. */
+.inv tbody th[scope='row'] { color: var(--ink); font-size: .91rem; font-weight: 600; }
+.inv tbody th[scope='row'] small, .inv td small { font-weight: 400; }
+.inv tr.chosen > td, .inv tr.chosen > th { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.inv .mono, .device-entry input.mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: .86rem; letter-spacing: .01em; }
+.inv .error-text, .error-text { color: var(--danger); margin: 0; font-weight: 600; }
+
+.stock-summary { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; padding: 0; list-style: none; color: var(--muted); }
+.stock-summary li { display: flex; align-items: center; gap: 6px; min-height: 37px; }
+.stock-summary strong { color: var(--ink); font-size: 1.15rem; }
+.stock-summary .plain-button { color: var(--muted); padding: 0; gap: 6px; font-weight: 400; }
+.stock-summary .plain-button[aria-pressed='true'] { color: var(--accent); text-decoration: underline; }
+.stock-summary .plain-button[aria-pressed='true'] strong { color: var(--accent); }
+
+.stock-detail .section-title { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.stock-detail h2:focus { outline: none; }
+.stock-detail h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.stock-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr)); gap: 10px; margin: 0; }
+.stock-figures > div { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.stock-figures dt { color: var(--muted); font-size: .82rem; }
+.stock-figures dd { margin: 2px 0 0; font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stock-change { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stock-change strong { color: var(--ink); }
+.movement-table td, .stock-table td.numeric { font-variant-numeric: tabular-nums; }
+
+.device-detail { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--raised); }
+.device-detail .section-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.device-detail h3 { margin: 0; font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; }
+.detail-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 10px 18px; margin: 0; }
+.detail-list dt { color: var(--muted); font-size: .82rem; }
+.detail-list dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.device-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.device-photos img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+
+.po-list { display: grid; gap: 14px; }
+.po-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); min-width: 0; }
+.po-card.chosen { border-color: var(--accent); }
+.po-card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.po-card > header h3 { margin: 0; font-size: 1rem; }
+.po-card > header .muted { margin-left: auto; }
+.receipt-list { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
+.po-line { display: grid; grid-template-columns: minmax(0, 3fr) minmax(90px, 1fr) minmax(120px, 1fr) auto; gap: 12px; align-items: end; margin: 0; padding: 0; border: 0; min-width: 0; }
+
+.receive-form { border-top: 1px solid var(--line); padding-top: 14px; }
+.receive-line legend .muted { font-weight: 400; }
+.device-entry { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.device-entry > li { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.device-entry > li.has-problem { border-color: var(--danger); }
+.device-entry-main { display: grid; grid-template-columns: auto minmax(140px, 2fr) minmax(150px, 2fr) minmax(150px, 2fr) minmax(130px, 1.4fr) auto; gap: 10px; align-items: end; }
+.device-index { display: inline-grid; place-items: center; width: 30px; height: 30px; margin-bottom: 6px; border-radius: 50%; background: var(--bg); color: var(--muted); font-weight: 700; font-size: .85rem; }
+.device-problems { margin: 0; padding-left: 20px; font-weight: 400; }
+.device-entry details > summary { cursor: pointer; min-height: 36px; display: flex; align-items: center; color: var(--accent); font-weight: 600; }
+.device-entry input[aria-invalid='true'] { border-color: var(--danger); }
+
+@media (max-width: 820px) {
+  .device-entry-main { grid-template-columns: auto 1fr 1fr; }
+  .device-entry-main .device-index { grid-row: span 2; align-self: center; }
+  .po-line { grid-template-columns: 1fr 1fr; }
+  .po-line > .field:first-of-type { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+  .device-entry-main { grid-template-columns: 1fr; }
+  .device-entry-main .device-index { grid-row: auto; }
+  .po-card > header .muted { margin-left: 0; }
+}

@@ -32,8 +32,10 @@ const rowFrom = (variant: AdminVariant): VariantRow => ({
 });
 
 /** A modal confirmation built on <dialog>: focus moves into it, Escape cancels, and focus returns when it closes. */
-export function ConfirmDialog({ open, title, children, confirmLabel, danger, busy, onConfirm, onCancel }: {
+export function ConfirmDialog({ open, title, children, confirmLabel, danger, busy, confirmDisabled, onConfirm, onCancel }: {
   open: boolean; title: string; children: ReactNode; confirmLabel: string; danger?: boolean; busy?: boolean;
+  /** Keeps only the confirm button disabled, for example until a required reason is entered. */
+  confirmDisabled?: boolean;
   onConfirm: () => void; onCancel: () => void;
 }) {
   const { tr } = useStore();
@@ -60,7 +62,7 @@ export function ConfirmDialog({ open, title, children, confirmLabel, danger, bus
     <h2 id={id + '-title'}>{title}</h2>
     <div id={id + '-body'} className="confirm-body">{children}</div>
     <div className="button-row">
-      <button type="button" className={'button ' + (danger ? 'danger' : 'primary')} disabled={busy} onClick={onConfirm}>{confirmLabel}</button>
+      <button type="button" className={'button ' + (danger ? 'danger' : 'primary')} disabled={busy || confirmDisabled} onClick={onConfirm}>{confirmLabel}</button>
       <button ref={cancel} type="button" className="button secondary" disabled={busy} onClick={onCancel}>{tr('Cancel', 'បោះបង់')}</button>
     </div>
   </dialog>;

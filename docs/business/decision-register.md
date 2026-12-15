@@ -2,9 +2,9 @@
 
 **Phase:** 00 — Business analysis
 **Prepared:** 13 December 2026
-**Summary:** 47 decisions · **4 Approved** · 36 Proposed · 7 Blocked
+**Summary:** 47 decisions · **5 Approved** · 35 Proposed · 7 Blocked
 
-Four decisions are approved: D-46 and D-47, by the owner's written answers at the start of Phase 03 on 14 December 2026 (quoted in [phase-03.md](../phase-status/phase-03.md#2-owner-decisions)), and D-10 (with a change) and D-31, by the owner's written answers at the start of Phase 05 on the same day (quoted in [phase-05.md](../phase-status/phase-05.md#2-owner-decisions)). No signed approval exists for the others, so their approval fields are empty. Development may proceed on a **Proposed** default, but nothing that depends on a Proposed or Blocked decision may go live until the approval fields are completed.
+Five decisions are approved: D-46 and D-47, by the owner's written answers at the start of Phase 03 on 14 December 2026 (quoted in [phase-03.md](../phase-status/phase-03.md#2-owner-decisions)); D-10 (with a change) and D-31, by the owner's written answers at the start of Phase 05 on the same day (quoted in [phase-05.md](../phase-status/phase-05.md#2-owner-decisions)); and D-18, by the owner's written answer at the start of Phase 06 on 15 December 2026 (quoted in [phase-06.md](../phase-status/phase-06.md#2-owner-decisions)). No signed approval exists for the others, so their approval fields are empty. Development may proceed on a **Proposed** default, but nothing that depends on a Proposed or Blocked decision may go live until the approval fields are completed.
 
 ## Status definitions
 
@@ -53,7 +53,7 @@ Fill in the last three fields of the decision (Approved by, Date, Evidence), cha
 | D-15 | Tax applicability, rate and price display | No tax computed in development; tax fields present but zero/not applicable and labeled. Tax registration status, rate and tax-inclusive display must come from the accountant. | A, O | **Blocked** | Phase 08 (fields), Phase 17 (launch) | BR-15, BR-28 | | | |
 | D-16 | Receipt/invoice legal format, numbering and business details | Unique, sequential receipt numbers per document type; documents titled "Receipt", never "Tax invoice". Legal content, business registration details and invoice requirements unknown. | A, O | **Blocked** | Phase 11 (receipts), Phase 17 (launch) | BR-15, BR-19 | | | |
 | D-17 | Sale recognition event and report channel attribution | Recognize a sale at handover to the customer (or at dispatch if D-25 keeps the dispatch default). Report channel = order origin channel; payment location reported separately (Q-13). | A, O | Proposed | Phase 14 | BR-28, BR-01 | | | |
-| D-18 | COGS cost method | Serialized units: actual unit cost from receipt. Quantity-tracked items: moving weighted average at time of sale. Snapshot stored on the order line. | A, O | Proposed | Phase 06 (cost capture), Phase 14 | BR-11, BR-28 | | | |
+| D-18 | COGS cost method | Serialized units: actual unit cost from receipt. Quantity-tracked items: moving weighted average at time of sale. Snapshot stored on the order line. | A, O | Approved | Phase 06 (cost capture), Phase 14 | BR-11, BR-28 | Owner (accountant not yet consulted) | 2026-12-15 | Owner's written answer "Actual purchase cost", development chat, recorded in [phase-06.md](../phase-status/phase-06.md#2-owner-decisions). Approved value matches the default. As built: each device keeps its receipt cost; quantity stock keeps a moving average of accepted receipts (quarantined units excluded); the order line stores the cost at sale. Stock received before Phase 06 uses the catalog cost until its next receipt. |
 | D-19 | Accounting integration | CSV exports only; no accounting-system integration in V1. | A, O | Proposed | Phase 14 | BR-28 | | | |
 
 ## D. Commerce policy

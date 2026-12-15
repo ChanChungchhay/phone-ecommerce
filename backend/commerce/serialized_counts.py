@@ -2,14 +2,13 @@ import hashlib
 import json
 
 from django.db import transaction
-from django.db.models import F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from .inventory_views import stock_event
+from .inventory_services import may_approve_own
 from .models import AuditEvent, DeviceUnit, Inventory, OrderLine, SerializedStockCount, StockMovement
-from .services import Conflict
+from .stock import Conflict, apply_movement
 
 
 def lock_stock(inventory_id):
@@ -107,20 +106,16 @@ def apply_count(stock, count, actor):
     stock_units(stock).filter(pk__in=[unit["id"] for unit in missing]).update(status=DeviceUnit.Status.MISSING)
     stock_units(stock).filter(pk__in=[unit["id"] for unit in found]).update(status=DeviceUnit.Status.QUARANTINED)
     lost_sellable = sum(unit["status"] == DeviceUnit.Status.AVAILABLE for unit in missing)
-    before = stock.on_hand
-    stock.on_hand -= lost_sellable
-    if lost_sellable:
-        stock.save(update_fields=["on_hand"])
-    stock_event(
-        stock, actor=actor, kind="SERIAL_COUNT", quantity=-lost_sellable, before=before,
-        reference=f"serialized-count:{count.pk}", reason=count.reason,
+    apply_movement(
+        stock, on_hand=-lost_sellable, kind="SERIAL_COUNT", quantity=-lost_sellable,
+        reference=f"serialized-count:{count.pk}", reason=count.reason, actor=actor,
     )
 
 
 @transaction.atomic
 def review_count(*, count_id, actor, decision):
     count = get_object_or_404(SerializedStockCount.objects.select_for_update(), pk=count_id)
-    if count.requested_by_id == actor.pk:
+    if count.requested_by_id == actor.pk and not may_approve_own(actor):
         raise PermissionDenied("Another authorized staff member must review this count.")
     if count.status == decision:
         return count
@@ -158,13 +153,9 @@ def inspect_unit(*, inventory_id, unit_id, actor, disposition, reason, reference
     if available:
         unit.sold_line = None
     unit.save(update_fields=["inspection", "status", "sold_line"])
-    before = stock.on_hand
-    if available:
-        Inventory.objects.filter(pk=stock.pk).update(on_hand=F("on_hand") + 1)
-        stock.on_hand += 1
     event = AuditEvent.objects.create(actor=actor, action="SERIAL_UNIT_INSPECTED", target=target, details=review)
-    stock_event(
-        stock, actor=actor, kind="SERIAL_INSPECTION", quantity=int(available), before=before,
-        reference=f"inspection:{event.pk}", reason=reason,
+    apply_movement(
+        stock, on_hand=int(available), kind="SERIAL_INSPECTION", quantity=int(available),
+        reference=f"inspection:{event.pk}", reason=reason, actor=actor,
     )
     return unit

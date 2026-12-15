@@ -156,6 +156,9 @@ SPECTACULAR_SETTINGS = {
     "ENUM_NAME_OVERRIDES": {
         "DeviceUnitStatus": "commerce.models.DeviceUnit.Status",
         "SerializedStockCountStatus": "commerce.models.SerializedStockCount.Status",
+        # Phase 06 added a second "kind" choice set; both names are pinned so the Phase 05 name stays.
+        "KindEnum": "commerce.models.SpecDefinition.Kind",
+        "StockActionKind": "commerce.models.StockAction.Kind",
         "RoleEnum": "commerce.models.User.Role",
         "StaffRole": "commerce.account_views.STAFF_ROLE_CHOICES",
     },

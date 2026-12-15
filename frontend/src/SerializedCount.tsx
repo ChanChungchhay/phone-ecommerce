@@ -232,7 +232,8 @@ export function SerializedCount({ inventory, changed }: { inventory: StockOption
       <th scope="col">SKU</th><th scope="col">{tr('Requested by', 'អ្នកស្នើសុំ')}</th><th scope="col">{tr('Count details', 'ព័ត៌មានរាប់ស្តុក')}</th><th scope="col">{tr('Review', 'ពិនិត្យ')}</th>
     </tr></thead><tbody>{records.map((record) => {
       const { missing, found, reservation_conflicts: conflicts } = record.discrepancies;
-      const canDecide = canReview && record.status === 'PENDING' && record.requested_by !== user?.id;
+      // Owner decision (Phase 06): a second person reviews a count; only the owner may review their own.
+      const canDecide = canReview && record.status === 'PENDING' && (record.requested_by !== user?.id || user?.role.toUpperCase() === 'OWNER');
       return <tr key={record.id}>
         <th scope="row">{record.sku}</th>
         <td>{record.requester}<small>{new Date(record.created_at).toLocaleString(lang === 'km' ? 'km-KH' : 'en', { timeZone: 'Asia/Phnom_Penh' })}</small></td>

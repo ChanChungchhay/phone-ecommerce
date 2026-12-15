@@ -1,7 +1,6 @@
 from datetime import date
 from decimal import Decimal
 
-from django.db import OperationalError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema, extend_schema_field
@@ -11,6 +10,7 @@ from rest_framework.response import Response
 
 from .access import allowed
 from .models import Order, OrderLine, PaymentAttempt, RefundRecord, ReturnRecord, WarrantyRecord
+from .stock import run_with_lock_retry
 from .services import (
     Conflict, checkout, mock_payments_enabled, order_action, record_mock_payment, resolve_mock_payment, retry_mock_payment,
 )
@@ -256,14 +256,8 @@ def _my_orders(user):
 
 
 def _run_transaction(action):
-    try:
-        return action()
-    except OperationalError as error:
-        retryable_codes = {1205, 1213}
-        sqlite_lock_errors = ("database is locked", "database table is locked")
-        if (error.args and error.args[0] in retryable_codes) or any(message in str(error).lower() for message in sqlite_lock_errors):
-            raise Conflict("The database was busy. Retry the same request.") from error
-        raise
+    # Lock timeouts and deadlocks are replayed a few times, then reported as a 409 (Phase 06).
+    return run_with_lock_retry(action)
 
 
 class OrderListCreate(generics.ListCreateAPIView):

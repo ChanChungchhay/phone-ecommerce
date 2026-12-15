@@ -63,7 +63,7 @@ The same resource can have several DTOs. Fields a caller may not see are **omitt
 | Data | Public / customer | Staff | Gate |
 | --- | --- | --- | --- |
 | Prices, availability label (`in_stock`, `low_stock`, `out_of_stock`) | yes | yes | — |
-| Exact available quantity | no | yes | `orders.view` or `inventory.count` |
+| Exact available quantity | no (**Phase 06 owner decision: yes**, see below) | yes | `orders.view` or `inventory.count` |
 | Cost, average cost, gross profit, supplier | no | yes | `catalog.view_cost`, `reports.profit` |
 | Device identifiers | last 4 digits, only on the customer's own receipt and warranty | full value | `devices.view_identifier` |
 | Customer contact and address | own only | yes | `customers.view` (audited) |
@@ -94,7 +94,33 @@ Rules enforced on save:
 - **Publishing:** a published product needs at least one photo and at least one active variant priced above zero, all in one currency. Failures return `400` with the reasons under `published`.
 - **Archive:** `{"archived": true}` unpublishes the product and hides it from the shop, POS and checkout while keeping its orders, stock and history; `{"archived": false}` restores it as a draft. Both are audited (`CATALOG_ARCHIVED`, `CATALOG_RESTORED`). The database refuses a row that is both archived and published.
 
-Known gaps against the target contract: money is still a decimal string with a separate `currency` field rather than a money object; the public catalog returns each variant's exact `available` count instead of a stock label (stock exposure belongs to Phase 06); and lists use Django REST framework page-number pages of 24 (`?page=`), returning `{count, next, previous, results}`, with no `page_size` parameter yet.
+Known gaps against the target contract: money is still a decimal string with a separate `currency` field rather than a money object; the public catalog returns each variant's exact `available` count instead of a stock label (kept on purpose: see the Phase 06 owner decision below); and lists use Django REST framework page-number pages of 24 (`?page=`), returning `{count, next, previous, results}`, with no `page_size` parameter yet.
+
+## Inventory and purchasing (as built in Phase 06)
+
+Paths are under `/api/v1/`. Every stock change goes through one service that locks the balance row, refuses negative stock and reserved above on hand, and writes an append-only movement with the before and after values of on hand, reserved and quarantined. **No endpoint edits a balance directly.**
+
+| Endpoint | Who | What |
+| --- | --- | --- |
+| `GET admin/inventory/` | `read_inventory` | Balances: `on_hand`, `reserved`, `available` (on hand − reserved), `quarantined`, `low_stock`. Filters: `search`, `low=true`, `tracking=serial` or `quantity`, `location`. `average_cost` only with `see_cost`. |
+| `GET admin/inventory/{id}/units/` | `read_inventory` | Devices of a serial balance; `?status=AVAILABLE` and so on. Serial numbers are masked to the last 4 unless the caller has `receive_purchase` or the device is on sale. |
+| `GET admin/units/{id}/` | `read_inventory` | One device: status, grade, battery, warranty, photos, identifiers (masked as above), purchase number, order number (with `view_orders`), `unit_cost` (with `see_cost`). Without `receive_purchase` only devices on sale are visible. |
+| `GET admin/inventory/{id}/movements/` | `manage_inventory` or `request_adjustment` | The ledger, newest first. |
+| `GET/POST admin/inventory/{id}/actions/` | quarantine: `request_adjustment`; restock and write-off: `manage_inventory` | Custody moves with a required reason and a `reference` that makes a retry safe. Serial stock: `QUARANTINE` of one device on sale (inspection then returns it or marks it damaged). Quantity stock: `QUARANTINE`, `RESTOCK` (back to sale), `WRITE_OFF` (out of quarantine for good). |
+| `GET admin/inventory/reconciliation/` | `manage_inventory` | Read-only check that devices, open-order reservations and the last ledger entry match each balance; `?full=true` also checks the whole ledger chain. Same check: `manage.py check_stock [--full] [--json]`. |
+| `GET/POST admin/suppliers/`, `GET/PATCH admin/suppliers/{id}/` | read: `receive_purchase`; write: `manage_inventory` | Suppliers; changes are audited. There is no delete. |
+| `GET/POST admin/purchases/`, `GET admin/purchases/{id}/` | read: `receive_purchase`; create: `manage_inventory` and `see_cost` | Purchase orders with lines (`quantity`, `received`, `unit_cost` with `see_cost`) and a receipt summary. `?status=OPEN` lists open and partly received orders; `?supplier=`. |
+| `POST admin/purchases/{id}/receive/` | `receive_purchase` | One receipt: `reference` plus lines of `accepted` and `rejected` quantities, and one entry per device for serial stock (serial, up to 4 IMEIs with a valid check digit, accepted or not, inspection fields, photos). Accepted stock goes on sale; rejected stock goes to quarantine. Partial receipts are allowed. 201 when recorded, 200 when the same `reference` and body were already recorded; the same `reference` with a different body is `409`. A serial or IMEI already known is `400` and nothing is received. |
+| `POST admin/purchases/{id}/close/` | `manage_inventory` | Close with a reason; an order with nothing received becomes cancelled. |
+| `GET/POST admin/adjustments/`, `POST admin/adjustments/{id}/review/` | request: `request_adjustment`; review: `manage_inventory` | Quantity-stock counts (`counted_available`, `reason`, `reference`). Serial stock is counted with `admin/inventory/{id}/serialized-count/` instead. |
+
+Rules:
+
+- **Who approves counts (owner decision, Phase 06):** a second person approves a count; only the owner may approve their own. This applies to quantity adjustments and serialized counts. An approval whose count is stale (stock moved since the request) is refused with `409`.
+- **Cost of a sale (D-18, approved Phase 06):** each device keeps its receipt cost; quantity stock keeps a moving average of accepted receipts. The order line stores the cost at the moment of sale. Costs are visible only with `see_cost`.
+- **Public stock (owner decision, Phase 06):** the shop keeps showing the exact available count. Device identifiers are never public.
+- **Busy database:** a lock timeout or deadlock is retried up to three times; after that the answer is `409` "The database was busy. Retry the same request."
+- **Payment-uncertain holds:** the expiry job never releases a hold that has an unfinished payment attempt; it reports how many it left for payment review.
 
 ## Idempotency
 

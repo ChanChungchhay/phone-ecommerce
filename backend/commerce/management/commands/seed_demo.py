@@ -7,8 +7,9 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from commerce.models import (
-    Brand, Category, DeviceIdentifier, DeviceUnit, Inventory, Location, Product, SpecDefinition, StockMovement, Supplier, User, Variant,
+    Brand, Category, DeviceIdentifier, DeviceUnit, Inventory, Location, Product, SpecDefinition, Supplier, User, Variant,
 )
+from commerce.stock import apply_movement
 
 
 DEMO_PASSWORD = "SmcsDemo2026!"
@@ -119,20 +120,21 @@ def create_spec_definitions():
 
 
 def receive_demo_stock(variant, location, actor, quantity, units=()):
-    stock, created = Inventory.objects.get_or_create(variant=variant, location=location, defaults={"on_hand": len(units) or quantity})
-    if not created or not stock.on_hand:
+    stock, created = Inventory.objects.get_or_create(variant=variant, location=location)
+    quantity = len(units) or quantity
+    if not created or not quantity:
         return
     if variant.track_serial:
-        grades = list(units) or [("", None)] * stock.on_hand
+        grades = list(units) or [("", None)] * quantity
         for index, (grade, battery) in enumerate(grades, start=1):
             serial = f"DEMO-{variant.sku}-{index:03}"
             unit = DeviceUnit.objects.create(variant=variant, location=location, serial_number=serial,
-                                             condition_grade=grade, battery_health=battery)
+                                             condition_grade=grade, battery_health=battery, unit_cost=variant.cost)
             DeviceIdentifier.objects.create(unit=unit, kind="SERIAL", value=serial)
-    StockMovement.objects.create(
-        variant=variant, location=location, kind="RECEIPT", quantity=stock.on_hand, before_on_hand=0,
-        after_on_hand=stock.on_hand, before_reserved=0, after_reserved=0, actor=actor,
-        reference="DEMO-CATALOG", reason="Initial sample stock",
+    # Sample stock enters through the stock engine like a receipt, at the catalog cost (D-18).
+    apply_movement(
+        stock, on_hand=quantity, kind="RECEIPT", quantity=quantity, reference="DEMO-CATALOG",
+        reason="Initial sample stock", actor=actor, cost_in=None if variant.track_serial else variant.cost,
     )
 
 

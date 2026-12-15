@@ -21,7 +21,8 @@ from .models import (
     StockMovement, User, Variant, WarrantyRecord,
 )
 from .services import (
-    Conflict, checkout, expire_due_orders, order_action, record_mock_payment, resolve_mock_payment, retry_mock_payment,
+    Conflict, checkout, expire_due_orders, expired_holds_awaiting_payment, order_action, record_mock_payment,
+    resolve_mock_payment, retry_mock_payment,
 )
 
 
@@ -203,6 +204,7 @@ class CommerceTests(CommerceFixtures, TestCase):
         record_mock_payment(order_id=staged.pk, actor=self.owner, data={"outcome": "TIMEOUT"})
         self.assertEqual(expire_due_orders(), 1)
         self.assertEqual(expire_due_orders(), 0)
+        self.assertEqual(expired_holds_awaiting_payment(), 1)
         unpaid.refresh_from_db()
         self.assertEqual((unpaid.status, unpaid.payment_status), ("CANCELLED", "EXPIRED"))
         self.assertEqual(self.balance(variant), (2, 1, 1))
@@ -223,6 +225,7 @@ class CommerceTests(CommerceFixtures, TestCase):
         self.assertEqual((staged.status, staged.payment_status), ("CANCELLED", "REFUNDED"))
         self.assertEqual(staged.refunds.count(), 1)
         self.assertEqual(self.balance(variant), (2, 0, 2))
+        self.assertEqual(expired_holds_awaiting_payment(), 0)
 
     def test_expiry_command_can_retry_after_an_interrupted_stock_release(self):
         variant = self.variant(1, serialized=True)

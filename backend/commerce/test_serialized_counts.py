@@ -107,11 +107,12 @@ class SerializedStockCountTests(CountFixtures, TestCase):
             self.assertEqual(response.status_code, 400, response.data)
         self.assertFalse(SerializedStockCount.objects.exists())
         self.assertEqual(self.client_for(self.cashier).get(self.count_path).status_code, 403)
-        _, _, count = self.request_count(self.devices, actor=self.owner)
-        self.assertEqual(self.review(count, actor=self.owner).status_code, 403)
+        # Phase 06 owner decision: a second person reviews a count; only the owner may review their own.
+        _, _, count = self.request_count(self.devices, actor=self.manager)
+        self.assertEqual(self.review(count, actor=self.manager).status_code, 403)
         self.assertEqual(keeper.get(reverse("serialized-counts")).data["count"], 0)
         self.assertEqual(self.client_for(self.manager).get(reverse("serialized-counts")).data["count"], 1)
-        self.assertEqual(self.review(count).data["status"], "APPROVED")
+        self.assertEqual(self.review(count, actor=self.owner).data["status"], "APPROVED")
 
     @override_settings(SMCS_DELIVERY_FEES={"USD": Decimal("0")})
     def test_reservation_discrepancy_requires_order_resolution_and_shipped_device_is_not_in_store(self):
