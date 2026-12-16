@@ -1,10 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
-from decimal import Decimal
 from threading import Barrier
 from unittest import skipUnless
 
 from django.db import close_old_connections, connection, connections
-from django.test import TestCase, TransactionTestCase, override_settings
+from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -114,11 +113,10 @@ class SerializedStockCountTests(CountFixtures, TestCase):
         self.assertEqual(self.client_for(self.manager).get(reverse("serialized-counts")).data["count"], 1)
         self.assertEqual(self.review(count, actor=self.owner).data["status"], "APPROVED")
 
-    @override_settings(SMCS_DELIVERY_FEES={"USD": Decimal("0")})
     def test_reservation_discrepancy_requires_order_resolution_and_shipped_device_is_not_in_store(self):
         reserved, *physical_devices = self.devices
         payload = self.checkout_data(self.serialized, method="COD", unit_id=reserved.pk)
-        payload.update(fulfillment="DELIVERY", address="Demo address")
+        self.deliver(payload, address="Demo address")
         order, _ = checkout(actor=self.customer, channel="ONLINE", data=payload)
         _, _, count = self.request_count(physical_devices)
         self.assertEqual(count["discrepancies"]["reservation_conflicts"][0]["id"], reserved.pk)

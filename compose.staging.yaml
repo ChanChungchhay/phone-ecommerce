@@ -10,6 +10,7 @@ x-django: &django
   image: ${SMCS_BACKEND_IMAGE:?Set the immutable SMCS_BACKEND_IMAGE reference}
   entrypoint: [ /usr/local/bin/smcs-staging-entrypoint ]
   environment:
+    SMCS_ENVIRONMENT: staging
     DJANGO_DEBUG: '0'
     DJANGO_ALLOWED_HOSTS: ${SMCS_HOST:?Set the isolated staging hostname}
     DJANGO_CSRF_TRUSTED_ORIGINS: https://${SMCS_HOST}
@@ -23,13 +24,13 @@ x-django: &django
     DB_NAME: ${DB_NAME:-smcs_staging}
     DB_USER: ${DB_USER:-smcs_app}
     SMCS_ENABLE_MOCK_PAYMENTS: '0'
+    # ABA PayWay is off until D-35 credentials exist; docs/integrations/payment-provider.md lists the steps.
+    SMCS_PAYWAY_ENABLED: '0'
     DJANGO_EMAIL_BACKEND: django.core.mail.backends.dummy.EmailBackend
     SMCS_EMAIL_NOTIFICATIONS_ENABLED: '0'
     SMCS_TELEGRAM_NOTIFICATIONS_ENABLED: '0'
     SMCS_KHQR_HOLD_MINUTES: ${SMCS_KHQR_HOLD_MINUTES:-15}
-    SMCS_ORDER_HOLD_HOURS: ${SMCS_ORDER_HOLD_HOURS:-48}
-    SMCS_DELIVERY_FEE_USD: ${SMCS_DELIVERY_FEE_USD:-0.00}
-    SMCS_DELIVERY_FEE_KHR: ${SMCS_DELIVERY_FEE_KHR:-0}
+    SMCS_PICKUP_HOLD_HOURS: ${SMCS_PICKUP_HOLD_HOURS:-48}
     SMCS_POS_DISCOUNT_RATE: ${SMCS_POS_DISCOUNT_RATE:-0.10}
   secrets: [ django_secret_key, mysql_app_password ]
   networks: [ data ]

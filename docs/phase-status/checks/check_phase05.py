@@ -70,7 +70,9 @@ for path in ["api/v1/admin/brands/<slug:slug>/", "api/v1/admin/categories/<slug:
              "api/v1/admin/spec-definitions/", "api/v1/admin/spec-definitions/<str:key>/"]:
     check(f"urls: {path}", f'"{path}"' in urls)
 services = text("backend/commerce/services.py")
-check("checkout refuses archived products", "active=True, product__archived_at__isnull=True" in services)
+# Phase 08 moved the sellable-variant query from services.py into pricing.py, which checkout calls.
+check("checkout refuses archived products", "active=True, product__archived_at__isnull=True" in services + text("backend/commerce/pricing.py")
+      and "sellable_variants(" in services)
 media = text("backend/commerce/media.py")
 check("uploads: re-encoded to WebP under a random name", "uuid4().hex}.webp" in media and 'format="WEBP"' in media)
 check("uploads: size and pixel limits", "MAX_UPLOAD_BYTES = 4 * 1024 * 1024" in media and "MAX_PHOTO_PIXELS" in media)

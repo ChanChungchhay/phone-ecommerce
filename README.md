@@ -44,9 +44,31 @@ The demo accounts use the password `SmcsDemo2026!`. Use synthetic data in this e
 3. Move the existing pickup order through preparation, collect cash with the pickup reference and complete handover. Use the order receipt to print or reprint.
 4. Check shared availability and reporting as `owner`. Close the cash shift with a counted amount and review the discrepancy from the operations API.
 
-The mock KHQR workflow simulates provider outcomes using demo actions. Enable it with `SMCS_ENABLE_MOCK_PAYMENTS=1` in a development environment. The mock adapter has no bank connection and moves no funds.
+### Try a simulated KHQR payment
+
+1. Place an order with **KHQR demo**. Leave the order page open. Its QR illustration cannot accept money.
+2. In a separate browser profile, sign in as `owner` and open [Admin → Payments](http://127.0.0.1:5173/admin?tab=payments). Select the attempt for that order.
+3. Under **Demo gateway**, run a failure, then retry from the order page. Select the new attempt in Admin and simulate success. The order page refreshes automatically. Payment verification leaves the items reserved until handover.
+
+Local management commands enable simulation by default. Set `SMCS_ENABLE_MOCK_PAYMENTS=0` to disable it. The adapter requires debug mode and `SMCS_ENVIRONMENT=development` or `test`. The simulator has no sandbox or live payment connection. ABA PayWay KHQR (Phase 10) is off by default and needs credentials; see [the provider guide](docs/integrations/payment-provider.md).
+
+Run `.\.venv\Scripts\python.exe backend\manage.py reconcile_payments --limit 50` from the repository root to process due checks and refunds. See the [payment review and worker guide](docs/payments.md) for scheduling, timeouts and reconciliation, and the [Phase 9 report](docs/phase-status/phase-09.md) for test results.
 
 ## Run on MySQL
+
+### Use an existing local MySQL Workbench database
+
+From the repository root, use the launcher for the existing `smcs` schema on `127.0.0.1:3306`. It starts Django on port 8001 and Vite at [http://localhost:5174](http://localhost:5174). Your SQLite store remains separate.
+
+```powershell
+.\.venv\Scripts\python.exe backend\run_mysql.py
+```
+
+Enter a MySQL username and password in the terminal. Use an account scoped to this development schema. The launcher keeps the prompted password in memory. To check access and list pending migrations without making changes or starting the servers, add `--check`.
+
+If migrations are pending, review them and back up the schema before typing `MIGRATE`. On a previously empty schema, `DEMO` optionally loads sample products and accounts. The launcher never imports SQLite records or creates a new database. Press Ctrl+C to stop both servers.
+
+### Configure Django or Docker Compose
 
 SQLite is the default for quick local startup. The MySQL configuration uses `DB_ENGINE=mysql` and the `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD` environment variables. Use a dedicated InnoDB database and restrict the runtime account to that database. Django tests need permission on their separate test database.
 

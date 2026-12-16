@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { amount, api, ApiError, listAll, rows, SIGNED_OUT, type CartLine, type Product, type User, type Variant } from './api';
+import { amount, api, ApiError, fromServerCart, listAll, rows, SIGNED_OUT, type CartLine, type Product, type ServerCart, type User, type Variant } from './api';
 import { estimate, forgetCatalog, type ExchangeRate } from './catalog-data';
 
 export type DisplayCurrency = 'actual' | 'USD' | 'KHR';
@@ -19,7 +19,9 @@ function useStoreValue() {
   const [lang, setLang] = useSaved<'en' | 'km'>('language', 'en');
   const [theme, setTheme] = useSaved<'dark' | 'light'>('theme', 'dark');
   const [currency, setCurrency] = useSaved<DisplayCurrency>('display-currency', 'actual');
-  const [cart, setCart] = useSaved<CartLine[]>('cart', []);
+  // A visitor's bag stays in this browser; at sign-in it moves into the account (D-20).
+  const [localCart, setLocalCart] = useSaved<CartLine[]>('cart', []);
+  const [accountCart, setAccountCart] = useState<CartLine[] | null>(null);
   const [wishlist, setWishlist] = useSaved<number[]>('wishlist', []);
   const [compare, setCompare] = useSaved<number[]>('compare', []);
   const [user, setUser] = useState<User | null>(null);
@@ -29,6 +31,10 @@ function useStoreValue() {
   const [catalogError, setCatalogError] = useState('');
   const [notice, setNotice] = useState('');
   const [mockKhqrEnabled, setMockKhqrEnabled] = useState(false);
+  // The KHQR choice the server offers online (Phase 10): KHQR (ABA PayWay), KHQR_MOCK (simulator) or none.
+  const [khqr, setKhqr] = useState<{ method: 'KHQR' | 'KHQR_MOCK' | null; sandbox: boolean }>({ method: null, sandbox: false });
+  // How long unpaid orders keep their stock (D-21, D-22); the server's settings, shown to shoppers.
+  const [holds, setHolds] = useState({ khqrMinutes: 15, pickupHours: 48 });
   // The owner's USD→KHR rate (D-12); null when none is set, and then no estimate is shown.
   const [rate, setRate] = useState<ExchangeRate | null>(null);
   // A signed-in person's wishlist lives in their account; null until it has loaded.
@@ -94,6 +100,42 @@ function useStoreValue() {
     })().catch(() => { if (live) setAccountWishlist([]); });
     return () => { live = false; };
   }, [userId, setWishlist]);
+  // The signed-in bag lives on the server so it follows the shopper to other devices (AT-BR13-1).
+  useEffect(() => {
+    if (!userId) { setAccountCart(null); return; }
+    let live = true;
+    (async () => {
+      const local = (JSON.parse(localStorage.getItem('smcs.cart') || '[]') as CartLine[]).filter((line) => line?.variant?.id);
+      if (local.length) {
+        const merged = await api<ServerCart>('cart/merge/', { json: { items: local.slice(0, 100).map((line) => ({ variant_id: line.variant.id, quantity: line.quantity, unit_id: line.unitId })) } });
+        if (!live) return;
+        setLocalCart([]);
+        setAccountCart(fromServerCart(merged));
+        if (merged.skipped) setNotice(lang === 'km' ? `ទំនិញ ${merged.skipped} មិនអាចផ្ទេរទៅកន្ត្រករបស់អ្នកបានទេ។` : `${merged.skipped} item(s) from this device could not move to your bag.`);
+        return;
+      }
+      const data = await api<ServerCart>('cart/');
+      if (live) setAccountCart(fromServerCart(data));
+    })().catch(() => { if (live) setAccountCart([]); });
+    return () => { live = false; };
+    // The language only words the notice; it must not reload the bag.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, setLocalCart]);
+  const cart = user ? accountCart ?? [] : localCart;
+  const cartReady = !user || accountCart !== null;
+  const reloadCart = useCallback(async () => {
+    if (!userId) return;
+    setAccountCart(fromServerCart(await api<ServerCart>('cart/')));
+  }, [userId]);
+  /** Send a bag change to the server and show the bag it returns; on failure, reload the true bag. */
+  async function sendCart(path: string, init: Parameters<typeof api>[1]) {
+    try { setAccountCart(fromServerCart(await api<ServerCart>(path, init))); return true; }
+    catch (error) {
+      setNotice((error as Error).message);
+      await reloadCart().catch(() => undefined);
+      return false;
+    }
+  }
   useEffect(() => {
     if (!user) return;
     const ended = () => {
@@ -105,8 +147,15 @@ function useStoreValue() {
   }, [user, lang]);
   useEffect(() => {
     const request = new AbortController();
-    api<{ mock_khqr_enabled: boolean }>('capabilities/', { signal: request.signal })
-      .then((data) => { if (!request.signal.aborted) setMockKhqrEnabled(data.mock_khqr_enabled === true); })
+    api<{ mock_khqr_enabled: boolean; khqr_method?: 'KHQR' | 'KHQR_MOCK' | null; khqr_sandbox?: boolean; khqr_hold_minutes?: number; pickup_hold_hours?: number }>('capabilities/', { signal: request.signal })
+      .then((data) => {
+        if (request.signal.aborted) return;
+        setMockKhqrEnabled(data.mock_khqr_enabled === true);
+        const method = data.khqr_method === 'KHQR' || data.khqr_method === 'KHQR_MOCK' ? data.khqr_method
+          : data.khqr_method === undefined && data.mock_khqr_enabled === true ? 'KHQR_MOCK' : null;
+        setKhqr({ method, sandbox: method === 'KHQR' && data.khqr_sandbox === true });
+        setHolds({ khqrMinutes: data.khqr_hold_minutes || 15, pickupHours: data.pickup_hold_hours || 48 });
+      })
       .catch(() => {});
     return () => request.abort();
   }, []);
@@ -120,7 +169,7 @@ function useStoreValue() {
     return () => window.clearTimeout(timeout);
   }, [notice]);
 
-  function add(product: Product, variant: Variant, unitId?: number) {
+  async function add(product: Product, variant: Variant, unitId?: number) {
     const matching = cart.filter((line) => line.variant.id === variant.id);
     const existing = matching.find((line) => line.unitId === unitId);
     if (unitId && existing) { setNotice(tr('This device is already in your bag.', 'ឧបករណ៍នេះនៅក្នុងកន្ត្រករបស់អ្នករួចហើយ។')); return; }
@@ -132,14 +181,26 @@ function useStoreValue() {
       return;
     }
     if (matching.reduce((sum, line) => sum + line.quantity, 0) >= variant.available) { setNotice(tr('You’ve reached the available quantity.', 'អ្នកបានដល់ចំនួនស្តុកដែលមាន។')); return; }
-    setCart((current) => existing
+    if (user) {
+      if (await sendCart('cart/items/', { json: { variant_id: variant.id, quantity: 1, unit_id: unitId } })) setNotice(tr('Added to your bag.', 'បានបន្ថែមទៅក្នុងកន្ត្រក។'));
+      return;
+    }
+    setLocalCart((current) => existing
       ? current.map((line) => line.variant.id === variant.id && line.unitId === unitId ? { ...line, quantity: line.quantity + 1 } : line)
       : [...current, { product, variant, unitId, quantity: 1 }]);
     setNotice(tr('Added to your bag.', 'បានបន្ថែមទៅក្នុងកន្ត្រក។'));
   }
 
   function changeQty(id: number, quantity: number, unitId?: number) {
-    setCart((current) => current.flatMap((line) => {
+    if (user) {
+      const line = cart.find((item) => item.variant.id === id && item.unitId === unitId);
+      if (!line?.id) return;
+      // Show the change at once; the server's bag replaces it when it answers.
+      setAccountCart((current) => (current ?? []).flatMap((item) => item.id !== line.id ? [item] : quantity > 0 ? [{ ...item, quantity }] : []));
+      void sendCart('cart/items/' + line.id + '/', quantity > 0 ? { method: 'PATCH', json: { quantity } } : { method: 'DELETE' });
+      return;
+    }
+    setLocalCart((current) => current.flatMap((line) => {
       if (line.variant.id !== id || line.unitId !== unitId) return [line];
       if (quantity <= 0) return [];
       const latest = products.flatMap((product) => product.variants).find((variant) => variant.id === id);
@@ -189,7 +250,7 @@ function useStoreValue() {
   return {
     lang, setLang, theme, setTheme, currency, setCurrency, catalogAmount, rate, reloadRate, tr, user, setUser, session, getSession,
     products, loading, catalogError, refresh, ensureProducts,
-    cart, setCart, add, changeQty, wishlist: savedIds, accountWishlist, toggleWishlist, compare, setCompare, toggleCompare, notice, setNotice, mockKhqrEnabled,
+    cart, cartReady, reloadCart, acceptPrices: () => sendCart('cart/accept-prices/', { method: 'POST' }), add, changeQty, wishlist: savedIds, accountWishlist, toggleWishlist, compare, setCompare, toggleCompare, notice, setNotice, mockKhqrEnabled, khqr, holds,
   };
 }
 

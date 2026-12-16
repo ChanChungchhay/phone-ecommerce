@@ -24,6 +24,7 @@ export function adminSections(user: User | null): AdminSection[] {
     { value: 'catalog', en: 'Catalog', km: 'កាតាឡុក', group: 'stock', visible: has(user, 'manage_catalog') },
     { value: 'purchases', en: 'Purchasing', km: 'ការទិញចូល', group: 'stock', visible: has(user, 'receive_purchase') },
     { value: 'notifications', en: 'Notifications', km: 'ការជូនដំណឹង', group: 'system', visible: has(user, 'manage_notifications') },
+    { value: 'delivery', en: 'Delivery areas', km: 'តំបន់ដឹកជញ្ជូន', group: 'system', visible: has(user, 'manage_delivery') },
     { value: 'currency', en: 'Exchange rate', km: 'អត្រាប្តូរប្រាក់', group: 'system', visible: has(user, 'manage_exchange_rate') },
     { value: 'audit', en: 'Audit', km: 'សវនកម្ម', group: 'system', visible: has(user, 'read_audit') },
     { value: 'staff', en: 'Staff', km: 'បុគ្គលិក', group: 'system', visible: has(user, 'manage_roles') },
@@ -36,7 +37,7 @@ export function statusTone(value: string | undefined): 'good' | 'wait' | 'bad' |
   if (!value) return 'info';
   if (['COMPLETED', 'PAID', 'FULFILLED', 'SUCCESS', 'ACCEPTED', 'PAYMENT_VERIFIED'].includes(value)) return 'good';
   if (['CANCELLED', 'FAILED', 'EXPIRED', 'REJECTED', 'RETURNED', 'REFUNDED', 'PARTIALLY_REFUNDED', 'TIMEOUT'].includes(value)) return 'bad';
-  if (['PENDING', 'UNPAID', 'REVIEW', 'UNFULFILLED', 'RETRY'].includes(value)) return 'wait';
+  if (['PENDING', 'UNPAID', 'REVIEW', 'UNFULFILLED', 'RETRY', 'REFUND_DUE'].includes(value)) return 'wait';
   return 'info';
 }
 

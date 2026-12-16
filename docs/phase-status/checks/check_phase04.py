@@ -82,8 +82,12 @@ for case in ["test_sign_in_sets_an_httponly_lax_cookie_and_returns_no_secret", "
 # Frontend
 source = {path.name: path.read_text(encoding="utf-8") for path in (ROOT / "frontend/src").glob("*.ts*")}
 app_code = {name: code for name, code in source.items() if ".test." not in name}
+# Phase 08: checkout.tsx keeps one sessionStorage entry, the order attempt (idempotency key and a request
+# fingerprint, no credentials or contact details). No other app file may write to sessionStorage.
+session_writes = {name: re.findall(r"sessionStorage\.setItem\(([^,]+),", code) for name, code in app_code.items()}
 check("frontend: no Authorization header or stored token in app code",
-      not any(re.search(r"Authorization|getToken|setToken|sessionStorage\.setItem", code) for code in app_code.values()))
+      not any(re.search(r"Authorization|getToken|setToken", code) for code in app_code.values())
+      and all(not writes or (name == "checkout.tsx" and set(writes) == {"ATTEMPT_KEY"}) for name, writes in session_writes.items()))
 check("frontend: localStorage holds preferences only (store.tsx useSaved)",
       all("localStorage" not in code for name, code in app_code.items() if name != "store.tsx"))
 api = source.get("api.ts", "")

@@ -1,9 +1,9 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Check } from 'lucide-react';
 import { statusTone } from './access';
-import { api, statusName, type Order, type OrderTimelineEvent } from './api';
+import { api, statusName, type Order, type OrderTimelineEvent, type StatusChange } from './api';
 import { useStore } from './store';
-import { ErrorBox } from './ui';
+import { ErrorBox, TableScroll } from './ui';
 import './customer.css';
 
 const statuses: Record<string, [string, string]> = {
@@ -20,6 +20,8 @@ const statuses: Record<string, [string, string]> = {
   FAILED: ['Failed', 'បានបរាជ័យ'],
   EXPIRED: ['Expired', 'បានផុតកំណត់'],
   REVIEW: ['Under review', 'កំពុងពិនិត្យ'],
+  UNKNOWN: ['Awaiting verification', 'កំពុងរង់ចាំការផ្ទៀងផ្ទាត់'],
+  PENDING_REVIEW: ['Under review', 'កំពុងពិនិត្យ'],
   PARTIALLY_REFUNDED: ['Partially refunded', 'បានសងប្រាក់មួយផ្នែក'],
   REFUNDED: ['Refunded', 'បានសងប្រាក់'],
   UNFULFILLED: ['Awaiting fulfillment', 'កំពុងរង់ចាំការប្រគល់'],
@@ -38,6 +40,7 @@ const statuses: Record<string, [string, string]> = {
   PAYMENT_RECONCILED: ['Payment reconciled', 'បានផ្ទៀងផ្ទាត់បញ្ជីការទូទាត់'],
   RETURN_RECORDED: ['Return recorded', 'បានកត់ត្រាការប្រគល់ត្រឡប់'],
   REFUND_RECORDED: ['Refund recorded', 'បានកត់ត្រាការសងប្រាក់'],
+  REFUND_DUE: ['Refund due', 'ត្រូវសងប្រាក់វិញ'],
 };
 
 export function orderStatus(value: string, lang: string) {
@@ -84,6 +87,40 @@ export function OrderTimeline({ orderId, version }: { orderId: number; version: 
       </li>)}
     </ol>}
   </section>;
+}
+
+const fields: Record<string, [string, string]> = {
+  status: ['Order', 'ការបញ្ជាទិញ'], payment_status: ['Payment', 'ការទូទាត់'], fulfillment_status: ['Fulfillment', 'ការប្រគល់'],
+};
+const actors: Record<string, [string, string]> = { CUSTOMER: ['Customer', 'អតិថិជន'], STAFF: ['Store', 'ហាង'], SYSTEM: ['Automatic', 'ស្វ័យប្រវត្តិ'] };
+
+/** Every recorded change of the order, payment and fulfillment states, oldest first (state-machines.md). */
+export function StatusHistory({ orderId, version, staff }: { orderId: number; version: string; staff: boolean }) {
+  const { lang, tr } = useStore();
+  const [changes, setChanges] = useState<StatusChange[]>();
+  const [problem, setProblem] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    api<StatusChange[]>('orders/' + orderId + '/history/', { signal: controller.signal })
+      .then((data) => { if (!controller.signal.aborted) { setChanges(data); setProblem(''); } })
+      .catch((error: Error) => { if (!controller.signal.aborted) setProblem(error.message); });
+    return () => controller.abort();
+  }, [orderId, version]);
+  if (!problem && !changes?.length) return null;
+  const word = (map: Record<string, [string, string]>, key: string) => map[key]?.[lang === 'km' ? 1 : 0] ?? statusName(key);
+  return <details className="panel form-stack print-action">
+    <summary><strong>{tr('Status changes', 'ការផ្លាស់ប្តូរស្ថានភាព')}</strong> <small className="muted">({changes?.length ?? 0})</small></summary>
+    <ErrorBox>{problem}</ErrorBox>
+    {!!changes?.length && <TableScroll label={tr('Status changes', 'ការផ្លាស់ប្តូរស្ថានភាព')}><table className="status-changes">
+      <thead><tr><th scope="col">{tr('When', 'ពេលវេលា')}</th><th scope="col">{tr('What', 'អ្វី')}</th><th scope="col">{tr('Change', 'ការផ្លាស់ប្តូរ')}</th><th scope="col">{tr('By', 'ដោយ')}</th></tr></thead>
+      <tbody>{changes.map((change) => <tr key={change.id}>
+        <td><time dateTime={change.occurred_at}>{businessDateTime(change.occurred_at, lang, true)}</time></td>
+        <td>{word(fields, change.field)}</td>
+        <td>{change.from_status ? orderStatus(change.from_status, lang) + ' → ' : ''}{orderStatus(change.to_status, lang)}{change.reason && <small className="muted"><br />{change.reason}</small>}</td>
+        <td>{staff && change.actor ? change.actor : word(actors, change.actor_type)}</td>
+      </tr>)}</tbody>
+    </table></TableScroll>}
+  </details>;
 }
 
 /** A small colored label for an order or payment status. The word is always shown, so color is never the only cue. */

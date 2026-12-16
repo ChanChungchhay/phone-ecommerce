@@ -1,135 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, ArrowRight, Bell, Check, Heart, LayoutDashboard, LockKeyhole, MapPin, Minus, Package, Plus, Printer, Receipt, RefreshCw, Trash2, UserRound } from 'lucide-react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { amount, api, ApiError, isEmployee, lineKey, newKey, orderAction, productImage, rows, totalOf, type CartLine, type Order, type User } from './api';
+import { ArrowRight, Bell, Check, Heart, LayoutDashboard, MapPin, Package, Printer, Receipt, RefreshCw, UserRound } from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { amount, api, ApiError, isEmployee, newKey, orderAction, type Order, type User } from './api';
 import { CustomerSignIn, PasswordChange } from './auth';
 import { useStore } from './store';
 import { Empty, ErrorBox, Field, PageTitle, TableScroll } from './ui';
-import { AddressBook, addressText, type Address, type AddressListing } from './customer-addresses';
-import { businessDateTime, orderStatus, OrderProgress, OrderTimeline, StatusChip } from './customer-order';
+import { AddressBook } from './customer-addresses';
+import { has } from './access';
+import { businessDateTime, orderStatus, OrderProgress, OrderTimeline, StatusChip, StatusHistory } from './customer-order';
+import { nextStep } from './checkout-logic';
+import { PaymentStatus } from './payment-status';
+import { awaitingRefund, isDemo, isKhqr, refundAvailable, watchPayment } from './payment-state';
 
 type OrderNotice = { id: number; order_id: number; status: string; created_at: string; read_at: string | null };
 const progressSteps = { PENDING: 0, CONFIRMED: 1, PROCESSING: 2, SHIPPED: 3, READY_FOR_PICKUP: 3, COMPLETED: 4 };
 type OrderListing = { results: Order[]; next: string | null; count?: number };
 type NotificationPreferences = { email_enabled: boolean; email_available: boolean };
-
-function BagLines({ cart }: { cart: CartLine[] }) {
-  const { changeQty, tr, lang } = useStore();
-  return <div className="bag-lines">{cart.map((line) => {
-    const { product, variant, quantity, unitId } = line;
-    return <article className="bag-line" key={lineKey(line)}>
-      <img src={productImage(product)} width="92" height="92" alt="" />
-      <div><Link to={'/products/' + product.slug}><strong>{product.name}</strong></Link><p>{[variant.color, variant.storage, variant.sku].filter(Boolean).join(' · ')}</p><strong>{amount(Number(variant.price) * quantity, variant.currency, lang)}</strong></div>
-      {unitId ? <span className="muted">{tr('Selected device', 'ឧបករណ៍ដែលបានជ្រើសរើស')}</span> : <div className="quantity"><button type="button" className="icon-button" aria-label={tr('Decrease quantity', 'បន្ថយចំនួន')} onClick={() => changeQty(variant.id, quantity - 1)}><Minus size={17} /></button><output aria-label={tr('Quantity', 'ចំនួន')}>{quantity}</output><button type="button" className="icon-button" aria-label={tr('Increase quantity', 'បង្កើនចំនួន')} onClick={() => changeQty(variant.id, quantity + 1)} disabled={quantity >= variant.available}><Plus size={17} /></button></div>}
-      <button type="button" className="icon-button" aria-label={tr('Remove ', 'លុប ') + product.name} onClick={() => changeQty(variant.id, 0, unitId)}><Trash2 size={18} /></button>
-    </article>;
-  })}</div>;
-}
-
-export function Cart() {
-  const { cart, lang, tr } = useStore();
-  return <section className="wrap page">
-    <PageTitle>{tr('Shopping bag', 'កន្ត្រកទំនិញ')}</PageTitle>
-    {!cart.length ? <Empty to="/shop" action={tr('Browse products', 'មើលផលិតផល')}>{tr('Your bag is empty.', 'កន្ត្រករបស់អ្នកទទេ។')}</Empty> : <div className="two-column"><BagLines cart={cart} />
-      <aside className="panel summary">
-        <h2>{tr('Order summary', 'សង្ខេបការបញ្ជាទិញ')}</h2>
-        <div className="summary-line"><span>{tr('Subtotal', 'តម្លៃសរុបរង')}</span><strong>{amount(totalOf(cart), cart[0].variant.currency, lang)}</strong></div>
-        <p>{tr('Availability, prices, and delivery are confirmed during checkout.', 'ស្តុក តម្លៃ និងការដឹកជញ្ជូនត្រូវបានបញ្ជាក់នៅពេលបញ្ជាទិញ។')}</p>
-        <Link className="button primary" to="/checkout">{tr('Continue to checkout', 'បន្តការបញ្ជាទិញ')}<ArrowRight size={18} /></Link>
-      </aside>
-    </div>}
-  </section>;
-}
-
-export function Checkout() {
-  const { cart, setCart, user, session, lang, tr, refresh, mockKhqrEnabled } = useStore();
-  const [fulfillment, setFulfillment] = useState('PICKUP');
-  const [method, setMethod] = useState('PICKUP');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-  const [quote, setQuote] = useState<string>();
-  const [addresses, setAddresses] = useState<Address[]>([]);
-  const [savedAddress, setSavedAddress] = useState<Address>();
-  const key = useRef({ value: newKey(), payload: '' });
-  const navigate = useNavigate();
-  useEffect(() => {
-    if (!user) return;
-    const controller = new AbortController();
-    api<AddressListing>('account/addresses/', { signal: controller.signal })
-      .then((data) => { if (!controller.signal.aborted) setAddresses(rows(data)); })
-      .catch(() => { if (!controller.signal.aborted) setAddresses([]); });
-    return () => controller.abort();
-  }, [user?.id]);
-  if (!cart.length) return <section className="wrap page"><PageTitle>{tr('Checkout', 'ការបញ្ជាទិញ')}</PageTitle><Empty to="/shop" action={tr('Browse products', 'មើលផលិតផល')}>{tr('Your bag is empty.', 'កន្ត្រករបស់អ្នកទទេ។')}</Empty></section>;
-  async function checkout(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true); setProblem('');
-    const form = new FormData(event.currentTarget);
-    const payload = {
-      items: cart.map(({ variant, quantity, unitId }) => ({ variant_id: variant.id, quantity, unit_id: unitId })),
-      payment_method: method,
-      fulfillment,
-      name: String(form.get('name') || ''),
-      phone: String(form.get('phone') || ''),
-      address: String(form.get('address') || ''),
-      expected_total: quote || totalOf(cart),
-    };
-    const serialized = JSON.stringify(payload);
-    if (key.current.payload !== serialized) key.current = { payload: serialized, value: newKey() };
-    try {
-      const order = await api<Order>('orders/', { json: { ...payload, idempotency_key: key.current.value } });
-      setCart([]);
-      void refresh();
-      navigate('/orders/' + order.id);
-    } catch (error) {
-      if (error instanceof ApiError && error.data && typeof error.data === 'object') {
-        const details = error.data as { total?: string; current_total?: string };
-        if (details.total || details.current_total) {
-          setQuote(String(details.total || details.current_total));
-          setProblem(tr('The total changed. Review the updated amount and confirm again.', 'តម្លៃសរុបបានផ្លាស់ប្តូរ។ សូមពិនិត្យ និងបញ្ជាក់ម្តងទៀត។'));
-          return;
-        }
-      }
-      setProblem((error as Error).message);
-    } finally { setBusy(false); }
-  }
-  return <section className="wrap page">
-    <PageTitle actions={<Link className="subtle-link" to="/cart"><ArrowLeft size={17} />{tr('Back to bag', 'ត្រឡប់ទៅកន្ត្រក')}</Link>}>{tr('Checkout', 'ការបញ្ជាទិញ')}</PageTitle>
-    {!session && !user && <Empty to="/account?next=/checkout" action={tr('Sign in', 'ចូលគណនី')}>{tr('Sign in to place your order and check its status.', 'ចូលគណនីដើម្បីបញ្ជាទិញ និងពិនិត្យស្ថានភាព។')}</Empty>}
-    {user && <form className="two-column" onSubmit={checkout} onChange={() => { if (quote) setQuote(undefined); }}>
-      <div className="stack">
-        <section className="panel form-stack">
-          <h2>{tr('Contact information', 'ព័ត៌មានទំនាក់ទំនង')}</h2>
-          <Field label={tr('Full name', 'ឈ្មោះពេញ')}><input key={savedAddress?.id ?? 'profile-name'} name="name" required maxLength={120} defaultValue={savedAddress?.name || [user.first_name, user.last_name].filter(Boolean).join(' ')} autoComplete="name" /></Field>
-          <Field label={tr('Phone number', 'លេខទូរសព្ទ')}><input key={savedAddress?.id ?? 'profile-phone'} name="phone" type="tel" required defaultValue={savedAddress?.phone || user.phone} maxLength={30} autoComplete="tel" /></Field>
-        </section>
-        <section className="panel form-stack">
-          <h2>{tr('Delivery or pickup', 'ដឹកជញ្ជូន ឬមកយក')}</h2>
-          <Field label={tr('Fulfillment', 'ការទទួលទំនិញ')}><select value={fulfillment} onChange={(event) => { setFulfillment(event.target.value); setMethod(event.target.value === 'PICKUP' ? 'PICKUP' : 'COD'); }}><option value="PICKUP">{tr('Store pickup', 'ទទួលនៅហាង')}</option><option value="DELIVERY">{tr('Delivery', 'ដឹកជញ្ជូន')}</option></select></Field>
-          {fulfillment === 'DELIVERY' && <>
-            {addresses.length > 0 && <Field label={tr('Saved address', 'អាសយដ្ឋានដែលបានរក្សាទុក')}><select value={savedAddress?.id || ''} onChange={(event) => setSavedAddress(addresses.find((address) => address.id === Number(event.target.value)))}><option value="">{tr('Enter a new address', 'បញ្ចូលអាសយដ្ឋានថ្មី')}</option>{addresses.map((address) => <option key={address.id} value={address.id}>{address.label || addressText(address)}</option>)}</select></Field>}
-            <Field label={tr('Delivery address', 'អាសយដ្ឋានដឹកជញ្ជូន')}><textarea key={savedAddress?.id || 'new'} name="address" defaultValue={savedAddress && addressText(savedAddress)} required autoComplete="street-address" maxLength={500} rows={3} /></Field>
-          </>}
-        </section>
-        <section className="panel form-stack">
-          <h2>{tr('Payment', 'ការទូទាត់')}</h2>
-          <Field label={tr('Payment method', 'វិធីសាស្ត្រទូទាត់')}><select value={method} onChange={(event) => setMethod(event.target.value)}>
-            {fulfillment === 'PICKUP' ? <option value="PICKUP">{tr('Pay at store pickup', 'បង់ប្រាក់នៅហាង')}</option> : <option value="COD">{tr('Cash on delivery', 'បង់ប្រាក់ពេលដឹកដល់')}</option>}
-            {mockKhqrEnabled && <option value="KHQR_MOCK">{tr('KHQR demo payment', 'សាកល្បងការទូទាត់ KHQR')}</option>}
-          </select></Field>
-          {method === 'KHQR_MOCK' && <p className="muted">{tr('A staff member can simulate payment in this test environment.', 'បុគ្គលិកអាចសាកល្បងការទូទាត់ក្នុងបរិស្ថានសាកល្បងនេះ។')}</p>}
-        </section>
-      </div>
-      <aside className="panel summary">
-        <h2>{tr('Review order', 'ពិនិត្យការបញ្ជាទិញ')}</h2>
-        {cart.map((line) => <div className="summary-line" key={lineKey(line)}><span>{line.quantity} × {line.product.name}<small>{line.variant.sku}</small></span><strong>{amount(Number(line.variant.price) * line.quantity, line.variant.currency, lang)}</strong></div>)}
-        <div className="summary-line order-total" aria-live="polite" aria-atomic="true"><strong>{tr('Total', 'តម្លៃសរុប')}</strong><strong>{amount(quote || totalOf(cart), cart[0].variant.currency, lang)}</strong></div>
-        <ErrorBox>{problem}</ErrorBox>
-        <button className="button primary" disabled={busy}>{busy ? tr('Placing order…', 'កំពុងបញ្ជាទិញ…') : tr('Place order', 'បញ្ជាទិញ')}<LockKeyhole size={17} /></button>
-      </aside>
-    </form>}
-  </section>;
-}
 
 export function Account() {
   const { user, setUser, session, lang, tr, setNotice, wishlist } = useStore();
@@ -311,6 +197,35 @@ export function OrderTable({ orders, showDate = false }: { orders: Order[]; show
   </table></TableScroll>;
 }
 
+function RefundForm({ order, busy, submit }: {
+  order: Order; busy: boolean; submit: (event: FormEvent<HTMLFormElement>, kind: string) => void;
+}) {
+  const { tr } = useStore();
+  // One reference survives lost responses. A recorded outcome remounts the form for the next request.
+  const [reference] = useState(newKey);
+  const demo = order.payment_method === 'KHQR_MOCK';
+  const cash = order.payment_method === 'CASH' || order.payment_method === 'PICKUP';
+  const cancellation = order.payment_status === 'REFUND_DUE';
+  const step = order.currency === 'KHR' ? '1' : '0.01';
+  const accepted = order.returns?.filter((entry) => entry.status === 'ACCEPTED') ?? [];
+  return <details>
+    <summary>{demo ? tr('Request a demo refund', 'ស្នើសងប្រាក់សាកល្បង') : tr('Record a refund', 'កត់ត្រាការសងប្រាក់')}</summary>
+    <form className="form-stack" onSubmit={(event) => submit(event, 'refund')}>
+      {!cancellation && <Field label={tr('Accepted return', 'ការត្រឡប់ដែលបានទទួល')}><select name="return_id" required defaultValue=""><option value="">{tr('Select return', 'ជ្រើសរើសការត្រឡប់')}</option>{accepted.map((entry) => <option key={entry.id} value={entry.id}>{entry.reference} · {entry.quantity}</option>)}</select></Field>}
+      <Field label={tr('Refund amount', 'ចំនួនទឹកប្រាក់សង') + ' (' + order.currency + ')'}>
+        <input name="amount" type="number" min={step} step={step} max={order.total} required
+          defaultValue={cancellation ? order.total : undefined} readOnly={cancellation} />
+      </Field>
+      <Field label={tr('Refund reference', 'ឯកសារយោងការសងប្រាក់')}>
+        <input name="reference" maxLength={120} required defaultValue={demo ? reference : undefined} readOnly={demo} />
+      </Field>
+      {!cash && <Field label={tr('Refund approval reference', 'លេខយោងការអនុម័តសងប្រាក់')}><input name="evidence" maxLength={120} required autoComplete="off" /></Field>}
+      {demo && <label className="refund-simulation"><input type="checkbox" name="mock_refund_failure" value="true" />{tr('Test a refund failure', 'សាកល្បងការសងប្រាក់បរាជ័យ')}</label>}
+      <button className="button secondary" disabled={busy}>{demo ? tr('Request demo refund', 'ស្នើសងប្រាក់សាកល្បង') : tr('Save refund', 'រក្សាទុកការសងប្រាក់')}</button>
+    </form>
+  </details>;
+}
+
 function AfterSales({ order, busy, action, mayReturn, mayRefund }: {
   order: Order;
   busy: boolean;
@@ -318,19 +233,16 @@ function AfterSales({ order, busy, action, mayReturn, mayRefund }: {
   mayReturn: boolean;
   mayRefund: boolean;
 }) {
-  const { tr, lang } = useStore();
+  const { tr } = useStore();
   const [lineId, setLineId] = useState(order.items?.[0]?.id || 0);
   const item = order.items?.find((line) => line.id === lineId);
-  const accepted = order.returns?.filter((entry) => entry.status === 'ACCEPTED') || [];
   const canReturn = mayReturn && ['SHIPPED', 'COMPLETED'].includes(order.status) && !!item;
-  const returned = ['RETURNED', 'COMPLETED'].includes(order.status);
-  const canRefund = mayRefund && ['PAID', 'PARTIALLY_REFUNDED'].includes(order.payment_status)
-    && !['CANCELLED', 'SHIPPED'].includes(order.status) && (!returned || accepted.length > 0);
-  const cashRefund = order.payments?.some((payment) => payment.status === 'PAID' && ['CASH', 'PICKUP'].includes(payment.method || ''));
+  const canRefund = mayRefund && refundAvailable(order);
   if (!canReturn && !canRefund) return null;
 
   function submit(event: FormEvent<HTMLFormElement>, kind: string) {
     event.preventDefault();
+    if (busy || (kind === 'refund' && !canRefund)) return;
     void action(kind, Object.fromEntries(new FormData(event.currentTarget)));
   }
 
@@ -340,7 +252,7 @@ function AfterSales({ order, busy, action, mayReturn, mayRefund }: {
       <summary>{tr('Inspect a return', 'ពិនិត្យទំនិញត្រឡប់')}</summary>
       <form className="form-stack" onSubmit={(event) => submit(event, 'return')}>
         <Field label={tr('Order item', 'ទំនិញក្នុងការបញ្ជាទិញ')}><select name="line_id" value={lineId} onChange={(event) => setLineId(Number(event.target.value))}>{order.items?.map((line) => <option key={line.id} value={line.id}>{line.name || line.sku}</option>)}</select></Field>
-        {!!item?.units?.length ? <>
+        {item?.units?.length ? <>
           <input type="hidden" name="quantity" value="1" />
           <Field label={tr('Returned device', 'ឧបករណ៍ត្រឡប់')}><select name="unit_id" required><option value="">{tr('Select serial number', 'ជ្រើសរើសលេខស៊េរី')}</option>{item.units.map((unit) => <option key={unit.id} value={unit.id}>{unit.serial}</option>)}</select></Field>
         </> : <Field label={tr('Quantity inspected', 'ចំនួនដែលបានពិនិត្យ')}><input name="quantity" type="number" min="1" max={item?.quantity} defaultValue="1" required /></Field>}
@@ -350,17 +262,7 @@ function AfterSales({ order, busy, action, mayReturn, mayRefund }: {
         <button className="button secondary" disabled={busy}>{tr('Record return', 'កត់ត្រាការត្រឡប់')}</button>
       </form>
     </details>}
-    {canRefund && <details>
-      <summary>{tr('Record a refund', 'កត់ត្រាការសងប្រាក់')}</summary>
-      <form className="form-stack" onSubmit={(event) => submit(event, 'refund')}>
-        {returned && <Field label={tr('Accepted return', 'ការត្រឡប់ដែលបានទទួល')}><select name="return_id" required defaultValue=""><option value="">{tr('Select return', 'ជ្រើសរើសការត្រឡប់')}</option>{accepted.map((entry) => <option key={entry.id} value={entry.id}>{entry.reference} · {entry.quantity}</option>)}</select></Field>}
-        <Field label={tr('Refund amount', 'ចំនួនទឹកប្រាក់សង') + ' (' + order.currency + ')'}><input name="amount" type="number" min="0.01" step="0.01" max={order.total} required /></Field>
-        <Field label={tr('Refund reference', 'ឯកសារយោងការសងប្រាក់')}><input name="reference" maxLength={120} required /></Field>
-        {!cashRefund && <Field label={tr('Provider or manual refund evidence', 'ភស្តុតាងសងប្រាក់')}><input name="evidence" maxLength={120} required /></Field>}
-        <button className="button secondary" disabled={busy}>{tr('Save refund', 'រក្សាទុកការសងប្រាក់')}</button>
-      </form>
-    </details>}
-    {order.refunds?.map((refund) => <div key={refund.id} className="summary-line"><span>{refund.reference}</span><strong>{amount(refund.amount, order.currency, lang)}</strong></div>)}
+    {canRefund && <RefundForm key={order.refunds?.length ?? 0} order={order} busy={busy} submit={submit} />}
   </section>;
 }
 
@@ -376,7 +278,9 @@ export function OrderDetail() {
 }
 
 function OrderPage({ id }: { id: string }) {
-  const { user, session, lang, tr, refresh, mockKhqrEnabled } = useStore();
+  const { user, session, lang, tr, refresh, holds } = useStore();
+  const [params] = useSearchParams();
+  const justPlaced = params.get('placed') === '1';
   const [order, setOrder] = useState<Order>();
   const [problem, setProblem] = useState('');
   const [loadError, setLoadError] = useState('');
@@ -384,15 +288,28 @@ function OrderPage({ id }: { id: string }) {
   const [checking, setChecking] = useState(true);
   const [readVersion, setReadVersion] = useState(0);
   const [writeVersion, setWriteVersion] = useState(0);
+  const paymentRequest = useRef<{ attempt_id: number; idempotency_key: string } | null>(null);
   const userId = user?.id;
   const load = useCallback(async (signal: AbortSignal) => {
     try {
-      const result = await api<Order>('orders/' + id + '/', { signal });
+      const result = await api<Order>('orders/' + id + '/', { signal, cache: 'no-store' });
       if (!signal.aborted) { setOrder(result); setLoadError(''); }
     } catch (error) {
       if (!signal.aborted) setLoadError((error as Error).message);
     }
   }, [id]);
+  // Ask the server to check with ABA PayWay now. The answer is the provider's status, never the button press.
+  const verify = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const result = await api<Order>('orders/' + id + '/payments/check/', { method: 'POST', signal });
+      if (!signal?.aborted) { setOrder(result); setLoadError(''); }
+    } catch (error) {
+      if (!signal?.aborted && !(error instanceof ApiError && error.status === 429)) setLoadError((error as Error).message);
+    }
+  }, [id]);
+  const askProvider = useRef(false);
+  askProvider.current = order?.payment_method === 'KHQR' && order.status === 'PENDING' && order.payment_status === 'PENDING'
+    && !!order.payment_handoff;
   useEffect(() => {
     if (!userId) return;
     const request = new AbortController();
@@ -400,71 +317,101 @@ function OrderPage({ id }: { id: string }) {
     void load(request.signal).finally(() => { if (!request.signal.aborted) setChecking(false); });
     return () => request.abort();
   }, [load, userId, readVersion]);
-  const pollPendingPayment = !!userId && order?.payment_status === 'PENDING' && !checking && !busy;
+  const pollPendingPayment = !!userId && !!order && watchPayment(order) && !checking && !busy;
   useEffect(() => {
     if (!pollPendingPayment) return;
     const request = new AbortController();
     let loading = false;
-    const timer = window.setInterval(async () => {
-      if (loading) return;
+    let tick = 0;
+    const check = async () => {
+      if (loading || document.hidden) return;
       loading = true;
-      await load(request.signal);
+      tick += 1;
+      // While a PayWay QR is open, every third poll asks PayWay directly, in case its callback is slow or missing.
+      await (askProvider.current && tick % 3 === 0 ? verify(request.signal) : load(request.signal));
       loading = false;
-    }, 5500);
-    return () => { request.abort(); window.clearInterval(timer); };
-  }, [load, pollPendingPayment]);
+    };
+    const timer = window.setInterval(check, 5500);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('online', check);
+    return () => {
+      request.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('online', check);
+    };
+  }, [load, verify, pollPendingPayment]);
+  const writing = useRef(false);
   async function action(name: string, data = {}) {
-    if (!order) return;
+    if (!order || busy || checking || writing.current) return;
+    writing.current = true;
     setBusy(true); setProblem('');
     try {
       setOrder(await orderAction(order.id, name, data));
       setWriteVersion((current) => current + 1);
       void refresh();
     }
-    catch (error) { setProblem((error as Error).message); }
-    finally { setBusy(false); }
+    catch (error) {
+      setProblem((error as Error).message);
+      if (name === 'refund') setReadVersion((current) => current + 1);
+    }
+    finally { writing.current = false; setBusy(false); }
   }
-  async function simulate(outcome: string) {
-    if (!order) return;
+  async function retryPayment(attemptId: number) {
+    if (!order?.can_retry_payment || busy || checking) return;
+    // Keep the key for this attempt through a lost response. The server rejects stale attempt ids.
+    if (paymentRequest.current?.attempt_id !== attemptId) {
+      paymentRequest.current = { attempt_id: attemptId, idempotency_key: newKey() };
+    }
     setBusy(true); setProblem('');
     try {
-      const next = outcome === 'RETRY'
-        ? await api<Order>('orders/' + order.id + '/payments/retry/', { method: 'POST' })
-        : await api<Order>('payments/mock/confirm/', { json: { order_id: order.id, outcome } });
+      const next = await api<Order>('orders/' + order.id + '/payments/retry/', { json: paymentRequest.current });
       setOrder(next);
       setWriteVersion((current) => current + 1);
-      void refresh();
+    } catch (error) {
+      if (error instanceof ApiError) setProblem(error.message);
+      setReadVersion((current) => current + 1);
     }
-    catch (error) { setProblem((error as Error).message); }
     finally { setBusy(false); }
   }
   const employee = isEmployee(user);
   const canFulfill = !!user?.permissions?.fulfill_orders;
-  const canManage = !!user?.permissions?.view_orders && !!user.permissions.cancel_orders;
   const mayReturn = !!user?.permissions?.manage_returns;
-  const mayRefund = mayReturn && !!user?.permissions?.refund_orders;
+  // A KHQR refund made outside PayWay (refunds there are manual, Phase 10) needs the owner's capability too.
+  const mayRefund = mayReturn && !!user?.permissions?.refund_orders
+    && (order?.payment_method !== 'KHQR' || !!user?.permissions?.resolve_provider_payments);
   const isPickup = order?.fulfillment_method === 'PICKUP';
   const canHandover = order && (order.status === 'READY_FOR_PICKUP' || order.status === 'SHIPPED'
     || (order.status === 'CONFIRMED' && order.fulfillment_method === 'IN_STORE'));
   const canCollect = canFulfill && canHandover && order?.payment_status === 'UNPAID' && ['PICKUP', 'COD'].includes(order.payment_method || '');
-  const canAdvance = canFulfill && order && ['CONFIRMED', 'PROCESSING'].includes(order.status) && order.fulfillment_method !== 'IN_STORE';
-  const canFinish = canFulfill && canHandover && order?.payment_status === 'PAID';
-  const canCancel = order && ['PENDING', 'CONFIRMED', 'PROCESSING', 'READY_FOR_PICKUP'].includes(order.status)
-    && (!employee || canManage);
-  const demoPayment = mockKhqrEnabled && order?.payment_method === 'KHQR_MOCK' && order.status === 'PENDING';
+  const canAdvance = canFulfill && order && !awaitingRefund(order) && ['CONFIRMED', 'PROCESSING'].includes(order.status) && order.fulfillment_method !== 'IN_STORE';
+  const canFinish = canFulfill && canHandover && order?.payment_status === 'PAID' && !awaitingRefund(order);
+  // D-26: the server says who may cancel now (customers until processing starts, staff until dispatch).
+  const canCancel = !!order?.can_cancel;
+  const ownOrder = !!order && !employee;
+  const open = order && !['CANCELLED', 'COMPLETED', 'RETURNED'].includes(order.status);
+  const demoPayment = isDemo(order?.payment_method);
+  const khqrPayment = isKhqr(order?.payment_method);
+  const holdEnds = open && !khqrPayment && order.expires_at && order.payment_status !== 'PAID' ? order.expires_at : undefined;
   const tender = order?.payments?.find((payment) => payment.status === 'PAID' && payment.cash_received != null);
   const timelineVersion = [order?.updated_at, readVersion, writeVersion,
     ...(order?.payments?.map((payment) => payment.id + ':' + payment.status) ?? []),
-    order?.returns?.length, order?.refunds?.length].join('/');
-  const actionPending = busy || checking;
+    order?.returns?.length, ...(order?.refunds?.map((refund) => refund.id + ':' + refund.status) ?? [])].join('/');
+  const actionPending = busy || checking || !!loadError;
   return <section className="wrap page">
     <PageTitle actions={user && (order || loadError) && <div className="button-row print-action">
       <button type="button" className="button secondary" disabled={busy || checking} onClick={() => setReadVersion((current) => current + 1)}><RefreshCw size={17} />{checking ? tr('Checking…', 'កំពុងពិនិត្យ…') : tr('Refresh status', 'ធ្វើបច្ចុប្បន្នភាពស្ថានភាព')}</button>
       {order && <button type="button" className="button secondary" onClick={() => window.print()}><Printer size={18} />{tr('Print', 'បោះពុម្ព')}</button>}
     </div>}>{order ? order.number : tr('Order', 'ការបញ្ជាទិញ')}</PageTitle>
+    {order && !khqrPayment && justPlaced && order.channel === 'ONLINE' && order.status !== 'CANCELLED' && <div className={'notice-panel print-action' + (order.payment_status === 'PAID' ? ' is-good' : '')} role="status">
+      <p><strong>{order.status === 'PENDING' ? tr('Order received, waiting for payment.', 'បានទទួលការបញ្ជាទិញ កំពុងរង់ចាំការទូទាត់។') : tr('Order placed. Thank you!', 'បានបញ្ជាទិញ។ សូមអរគុណ!')}</strong>{' '}
+        {order.payment_status === 'PAID' ? tr('Your payment is verified.', 'ការទូទាត់របស់អ្នកត្រូវបានផ្ទៀងផ្ទាត់។') : tr(...nextStep(order.payment_method || '', holds))}</p>
+    </div>}
     <ErrorBox>{problem}</ErrorBox>
-    <ErrorBox>{loadError}</ErrorBox>
-    {order && order.fulfillment_method !== 'IN_STORE' && order.status in progressSteps && <section className="panel track-card order-track print-action"><div className="section-title"><StatusChip value={order.status} /><StatusChip value={order.payment_status} /></div><OrderProgress order={order} /></section>}
+    {(!order || !khqrPayment || order.status !== 'PENDING') && <ErrorBox>{loadError}</ErrorBox>}
+    {order && khqrPayment && <PaymentStatus order={order} busy={actionPending} stale={!!loadError} retry={retryPayment}
+      check={order.payment_method === 'KHQR' ? () => { void verify(); } : undefined} />}
+    {order && order.fulfillment_method !== 'IN_STORE' && order.status in progressSteps && <section className="panel track-card order-track print-action"><div className="section-title"><h2>{tr('Order progress', 'វឌ្ឍនភាពការបញ្ជាទិញ')}</h2><StatusChip value={order.status} /></div><OrderProgress order={order} /></section>}
     {!session && !user && <Empty to={'/account?next=/orders/' + id} action={tr('Sign in', 'ចូលគណនី')}>{tr('Sign in to view your order.', 'ចូលគណនីដើម្បីមើលការបញ្ជាទិញរបស់អ្នក។')}</Empty>}
     {(session || (user && !order && checking)) && <p role="status">{tr('Loading order…', 'កំពុងផ្ទុកការបញ្ជាទិញ…')}</p>}
     {order && <div className="two-column">
@@ -475,7 +422,8 @@ function OrderPage({ id }: { id: string }) {
           </span>
           {(item.subtotal || item.unit_price || item.price) && <strong>{amount(item.subtotal || Number(item.unit_price || item.price) * item.quantity, order.currency, lang)}</strong>}
         </div>)}
-        {!!Number(order.shipping) && <div className="summary-line"><span>{tr('Delivery fee', 'ថ្លៃដឹកជញ្ជូន')}</span><strong>{amount(order.shipping || 0, order.currency, lang)}</strong></div>}
+        {order.fulfillment_method === 'DELIVERY' && <div className="summary-line"><span>{tr('Delivery fee', 'ថ្លៃដឹកជញ្ជូន')}{order.delivery_zone_name && ' · ' + order.delivery_zone_name}</span><strong>{Number(order.shipping) ? amount(order.shipping || 0, order.currency, lang) : tr('Free', 'ឥតគិតថ្លៃ')}</strong></div>}
+        {order.channel === 'ONLINE' && <div className="summary-line"><span>{tr('Tax', 'ពន្ធ')} <small className="muted">{tr('Not charged', 'មិនគិត')}</small></span><strong>{amount(order.tax || 0, order.currency, lang)}</strong></div>}
         {!!Number(order.discount) && <div className="summary-line"><span>{tr('Discount', 'បញ្ចុះតម្លៃ')}</span><strong>−{amount(order.discount || 0, order.currency, lang)}</strong></div>}
         <div className="summary-line order-total"><strong>{tr('Total', 'សរុប')}</strong><strong>{amount(order.total, order.currency, lang)}</strong></div>
         {tender && <>
@@ -483,12 +431,19 @@ function OrderPage({ id }: { id: string }) {
           <div className="summary-line"><span>{tr('Change', 'ប្រាក់អាប់')}</span><strong>{amount(tender.change || 0, order.currency, lang)}</strong></div>
         </>}
       </div>
+        {ownOrder && open && !canCancel && order.channel === 'ONLINE' && <p className="muted print-action">{tr('For help with this order, contact the store.', 'សូមទាក់ទងហាងដើម្បីទទួលជំនួយសម្រាប់ការបញ្ជាទិញនេះ។')} <Link className="subtle-link" to="/support">{tr('Contact us', 'ទាក់ទងយើង')}</Link></p>}
         {(canAdvance || canCancel || canCollect || canFinish) && <section className="panel form-stack print-action"><h2>{tr('Order actions', 'សកម្មភាពបញ្ជាទិញ')}</h2>
           <div className="button-row">
             {canAdvance && order.status === 'CONFIRMED' && <button className="button secondary" disabled={actionPending} onClick={() => void action('advance', { target_status: 'PROCESSING' })}>{tr('Start processing', 'ចាប់ផ្តើមរៀបចំ')}</button>}
             {canAdvance && order.status === 'PROCESSING' && <button className="button secondary" disabled={actionPending} onClick={() => void action('advance', { target_status: order.fulfillment_method === 'DELIVERY' ? 'SHIPPED' : 'READY_FOR_PICKUP' })}>{order.fulfillment_method === 'DELIVERY' ? tr('Mark shipped', 'សម្គាល់ថាបានផ្ញើ') : tr('Ready for pickup', 'រួចរាល់សម្រាប់ទទួល')}</button>}
             {canCancel && <button className="button secondary" disabled={actionPending} onClick={() => {
-              if (window.confirm(tr('Cancel this order?', 'បោះបង់ការបញ្ជាទិញនេះឬ?'))) void action('cancel');
+              if (employee) {
+                // Staff give a reason; the customer sees it in the order's status changes.
+                const reason = window.prompt(tr('Reason for cancelling (the customer sees this)', 'មូលហេតុនៃការបោះបង់ (អតិថិជនមើលឃើញ)'));
+                if (reason !== null) void action('cancel', reason.trim() ? { reason: reason.trim().slice(0, 240) } : {});
+                return;
+              }
+              if (window.confirm(tr('Cancel this order? Reserved items go back on sale.', 'បោះបង់ការបញ្ជាទិញនេះឬ? ទំនិញដែលបានរក្សាទុកនឹងត្រឡប់ទៅលក់វិញ។'))) void action('cancel');
             }}>{tr('Cancel order', 'បោះបង់ការបញ្ជាទិញ')}</button>}
           </div>
           {canFinish && <form className="inline-form" onSubmit={(event) => { event.preventDefault(); void action('fulfill', Object.fromEntries(new FormData(event.currentTarget))); }}>
@@ -504,11 +459,6 @@ function OrderPage({ id }: { id: string }) {
           </form>}
         </section>}
         {(mayReturn || mayRefund) && <AfterSales key={order.id} order={order} busy={actionPending} action={action} mayReturn={mayReturn} mayRefund={mayRefund} />}
-        {demoPayment && <section className="panel form-stack print-action">
-          <h2>{tr('Simulate KHQR payment', 'សាកល្បងការទូទាត់ KHQR')}</h2>
-          <p className="muted">{tr('These actions send a test result to the mock gateway.', 'សកម្មភាពទាំងនេះផ្ញើលទ្ធផលសាកល្បងទៅច្រកទូទាត់សាកល្បង។')}</p>
-          <div className="button-row">{(['FAILED', 'EXPIRED'].includes(order.payment_status) ? ['RETRY'] : ['SUCCESS', 'FAILED', 'TIMEOUT', 'EXPIRED']).map((outcome) => <button type="button" key={outcome} disabled={actionPending} className="button secondary" onClick={() => void simulate(outcome)}>{orderStatus(outcome, lang)}</button>)}</div>
-        </section>}
       </div>
       <div className="stack">
         <aside className="panel summary order-status" aria-live="polite">
@@ -517,9 +467,22 @@ function OrderPage({ id }: { id: string }) {
           <div className="summary-line"><span>{tr('Payment', 'ការទូទាត់')}</span><strong>{orderStatus(order.payment_status, lang)}</strong></div>
           <div className="summary-line"><span>{tr('Fulfillment', 'ការប្រគល់')}</span><strong>{orderStatus(order.fulfillment_status, lang)}</strong></div>
           {order.pickup_code && !employee && <div className="summary-line"><span>{tr('Pickup code', 'លេខកូដទទួល')}</span><strong>{order.pickup_code}</strong></div>}
-          {demoPayment && order.payment_status === 'PENDING' && <p>{tr('Awaiting verification by the mock payment gateway.', 'កំពុងរង់ចាំការផ្ទៀងផ្ទាត់ការទូទាត់សាកល្បង។')}</p>}
+          {order.fulfillment_method === 'DELIVERY' && order.contact?.address && <div className="summary-line"><span>{tr('Deliver to', 'ដឹកជញ្ជូនទៅ')}</span><strong>{order.contact.address}</strong></div>}
+          {holdEnds && <div className="summary-line"><span>{tr('Items held until', 'រក្សាទំនិញរហូតដល់')}</span><strong><time dateTime={holdEnds}>{businessDateTime(holdEnds, lang, true)}</time></strong></div>}
+          {order.payment_status === 'REFUND_DUE' && !employee && !demoPayment && <p>{tr('This paid order was cancelled. The store will refund your payment.', 'ការបញ្ជាទិញដែលបានបង់ប្រាក់នេះត្រូវបានបោះបង់។ ហាងនឹងសងប្រាក់ជូនអ្នក។')}</p>}
+          {order.refunds?.map((refund) => <div key={refund.id} className="summary-line refund-entry">
+            <span>{tr('Refund', 'ការសងប្រាក់')} #{refund.id} <StatusChip value={refund.status} />
+              {mayRefund && <small>{refund.reference}</small>}</span>
+            <strong>{amount(refund.amount, order.currency, lang)}</strong>
+          </div>)}
+          {demoPayment && <strong>{tr('KHQR demo · No real payment', 'សាកល្បង KHQR · គ្មានការទូទាត់ពិតប្រាកដ')}</strong>}
+          {has(user, 'manage_payments') && order.payments?.map((attempt) =>
+            <Link key={attempt.id} className="button secondary print-action" to={'/admin?tab=payments&attempt=' + attempt.id}>
+              {tr('Payment details', 'ព័ត៌មានលម្អិតការទូទាត់')} #{attempt.id} <ArrowRight size={16} aria-hidden="true" />
+            </Link>)}
         </aside>
         <OrderTimeline orderId={order.id} version={timelineVersion} />
+        <StatusHistory orderId={order.id} version={timelineVersion} staff={!!employee} />
       </div>
     </div>}
   </section>;

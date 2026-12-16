@@ -1,8 +1,28 @@
 # ADR-0005 — Payment gateway adapter with server-side verification
 
-**Status:** Proposed — pending technical lead review; provider choice pending D-34, credentials blocked (D-35)
+**Status:** Proposed — pending technical lead review; provider approved as ABA PayWay (D-34, 16 December 2026); credentials blocked (D-35)
 **Date:** 13 December 2026
 **Requirements:** BR-22–26, NFR-05
+
+## Phase 09 implementation on 16 December 2026
+
+The implementation uses the existing commerce app. One immutable `PaymentIntent` shares the order key with its attempts. The aggregate state remains on `Order.payment_status`. Verified attempts and completed refunds supply decimal balances by currency. A late or extra verified receipt stays in review even if the order was already closed. It can only be refunded through a separate, permissioned resolution.
+
+The `Gateway` protocol in `backend/commerce/gateways.py` uses `create_payment`, `verify_status`, `authenticate_event`, `normalize_status`, `refund` and a capabilities property. The only registered adapter is a development simulator. Its signed notifications are generated server-side. The simulated provider ledger, payment events and stock movements are independent. The immutable event identity is the attempt plus a reference scoped to that transaction. The schema exposes no external callback route. Staging and production disable simulation and omit its URLs even when enable flags are set.
+
+The order transaction writes a durable job. Immediate dispatch and background retries use the same lease and reference. A create timeout moves the job to verification. Unknown attempts use `REVIEW` and retain the reservation. A failed refund and an unknown refund have different recovery procedures. See [worker and reconciliation procedures](../../payments.md) and [the implemented API](../../api/README.md#phase-09-payment-api). The proposal below remains design context for future providers.
+
+## Phase 10 implementation on 16 December 2026
+
+`backend/commerce/payway.py` adds `PayWayGateway`, written only from the official PayWay developer documentation ([contract and gaps](../../integrations/payment-provider.md)). `gateway_for("payway")` returns it only when every setting is valid, and a sandbox gateway is refused in production. The order method `KHQR` maps to provider `payway`; `KHQR_MOCK` stays the simulator.
+
+Decisions taken in this phase:
+
+1. **Status query is the only proof.** `check-transaction-2` decides. The PayWay callback route records the body once and triggers a check; it cannot capture. The QR API documents no callback signature, so the optional HMAC header check is defence in depth, not proof (amends point 4 below: no "authenticated callback **and** query" pair is required).
+2. **Close before the final check.** At hold end, and before an owner settles a review as unpaid, the worker calls `close-transaction` so the QR stops taking money, then queries the status. The QR lifetime ends 2 minutes before the hold, so a payment reported after the hold still counts if the QR closed inside it.
+3. **Definite refusals fail the attempt.** Create codes that mean nothing was created (wrong hash, option disabled, invalid data …) fail the attempt and allow a retry. `403 Duplicated Transaction ID`, timeouts and unreadable replies stay uncertain and switch to a status query of the same `tran_id`.
+4. **Refunds stay manual.** PayWay's refund API needs RSA encryption with an extra library; the owner chose manual refunds with evidence. The adapter reports `refunds=False`, and manual KHQR refunds and unpaid settlements need the owner-only capability `resolve_provider_payments`.
+5. **Customer handoff is data, not proof.** `PaymentHandoff` stores the provider QR, deep link and provider expiry for the open attempt. The QR image is served on its own private route so order polling stays small.
 
 ## Context
 

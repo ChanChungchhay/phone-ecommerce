@@ -1,0 +1,44 @@
+.payment-ledger, .payment-ledger .form-stack, .payment-ledger .panel, .ledger-actions {
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ledger-actions { border: 0; margin: 0; padding: 0; width: 100%; }
+.payment-ledger .ledger-search { flex: 2 1 245px; }
+.ledger-title, .ledger-link, .ledger-check, .payment-ledger .ledger-warning {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ledger-title { justify-content: space-between; gap: 10px 20px; }
+.ledger-link, .ledger-check, .payment-ledger .filter-chip { min-height: 44px; }
+.ledger-link { width: fit-content; white-space: nowrap; }
+.ledger-check input { width: 20px; height: 20px; }
+.payment-ledger .muted, .ledger-issue p { font-size: .9rem; line-height: 1.6; }
+.payment-ledger small { display: block; margin-top: 3px; }
+.ledger-title > div, .ledger-fields dd, .ledger-issue p { overflow-wrap: anywhere; min-width: 0; }
+.payment-ledger [data-variance='true'], .ledger-warning, .ledger-simulation h2 svg { color: var(--warning); }
+.payment-ledger .ledger-warning, .payment-ledger [data-variance='true'] { font-weight: 600; }
+.payment-ledger .ledger-total { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.ledger-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 18px;
+  margin: 0;
+}
+.ledger-fields dt { font-size: .86rem; color: var(--muted); }
+.ledger-fields dd { margin: 5px 0 0; }
+.ledger-fields dd, .ledger-issue strong { font-weight: 500; }
+.ledger-notice:empty { display: none; }
+.ledger-notice, .ledger-issue { background: var(--raised); padding: 14px 16px; border-radius: 12px; }
+.ledger-issue p, .ledger-issue form { margin-top: 10px; }
+.ledger-simulation { border-inline-start: 4px solid var(--warning); }
+.payment-fold > summary { color: var(--accent); padding-block: 10px; font-weight: 600; }
+.payment-fold[open] > summary { margin-bottom: 10px; }
+.payment-ledger .payment-fold > table, .payment-ledger .payment-fold .table-wrap { max-width: 100%; }
+@media (max-width: 580px) {
+  .payment-ledger .inline-form .field, .payment-ledger .inline-form button { flex: 1 1 100%; min-width: 0; }
+  .payment-ledger .inline-form input, .payment-ledger select { min-width: 0; max-width: 100%; }
+  .payment-ledger td, .payment-ledger th { padding: 8px; }
+  .payment-ledger .filter-chip { flex: 1 1 130px; }
+}

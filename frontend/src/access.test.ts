@@ -24,7 +24,7 @@ describe('has', () => {
 describe('adminSections', () => {
   it('shows an owner every section in sidebar order', () => {
     expect(adminSections(staff('OWNER')).map((section) => section.value)).toEqual([
-      'overview', 'orders', 'payments', 'shifts', 'reports', 'inventory', 'catalog', 'purchases', 'notifications', 'currency', 'audit', 'staff',
+      'overview', 'orders', 'payments', 'shifts', 'reports', 'inventory', 'catalog', 'purchases', 'notifications', 'delivery', 'currency', 'audit', 'staff',
     ]);
   });
   it('hides reports unless the person may also see cost', () => {

@@ -143,6 +143,34 @@ Rules:
 
 Differences from [openapi.yaml](openapi.yaml): the wishlist takes `product_slug` only (no `variant_ref`); a rate input has `note` instead of `decision_ref`, and `effective_from` is optional; the public rate is at `catalog/exchange-rate/`; there is no `catalog/facets`, `catalog/compare` or `catalog/availability` endpoint (comparison uses `ids=`, facets come from `catalog/metadata/`).
 
+## Bag, checkout and delivery zones (as built in Phase 08)
+
+Paths are under `/api/v1/`. The server prices every line, fee and total; a client price is never used. Reading the bag or a quote reserves nothing; only a placed order reserves stock.
+
+| Endpoint | Who | What |
+| --- | --- | --- |
+| `GET delivery-zones/` | anyone | Active delivery areas: `{id, code, name, name_km, fee_usd, fee_khr, cod_allowed, demo_fee}`. |
+| `GET/POST admin/delivery-zones/`, `GET/PATCH admin/delivery-zones/{id}/` | `manage_delivery` (owner by default; grantable) | All areas with `active`, `position` and `order_count`. Fees: whole cents for USD, whole riel for KHR, never negative. Changing a fee clears the `demo_fee` label unless the request sets it. No delete (orders keep their area); switch `active` off instead. Audited as `DELIVERY_ZONE_CREATE` / `DELIVERY_ZONE_UPDATE`. |
+| `POST checkout/quote/` | anyone | `{items: [{variant_id, unit_id?, quantity}], fulfillment: DELIVERY or PICKUP, zone?, payment_method?}` → `{currency, subtotal, discount, shipping, tax, total, zone, lines[], can_checkout}`. Each line has the server `unit_price`, `available` and `warnings`. `400` for an inactive or missing zone on delivery, or COD where the zone does not allow it. |
+| `GET cart/` | signed in | The account bag: lines with product, variant, `quantity`, `price_seen`, `price_changed`, `available`, `warnings`, and the same totals as a pickup quote. |
+| `POST cart/items/` | signed in | `{variant_id, unit_id?, quantity}` adds a line or raises its quantity (up to 500 a line, 100 lines). `409` when the bag holds items in the other currency or the chosen device has just been sold or reserved; `400` when the item is not on sale. |
+| `PATCH/DELETE cart/items/{id}/` | signed in (own lines only; others are `404`) | Change the quantity (1–500; a specific device stays at 1) or remove the line. Returns the bag. |
+| `POST cart/merge/` | signed in | `{items: [...]}` from the browser bag at sign-in. Keeps the larger quantity, so repeating it does not double the bag. Lines that cannot join (not on sale, sold device, other currency, bag full) are counted in `skipped`. |
+| `POST cart/accept-prices/` | signed in | The shopper has seen the current prices; `price_changed` clears. |
+| `POST orders/` (online) | signed in | Adds `zone` (required for delivery) to the Phase 06 body. `expected_total` must equal the server total, else `409` with the current `subtotal`, `shipping`, `tax`, `total` and nothing is ordered. The same `idempotency_key` with the same body returns the same order. |
+| `GET orders/{id}/history/` | the customer who owns the order, or staff with `view_orders` | Every state change: `{field (status, payment_status, fulfillment_status), from_status, to_status, actor_type (CUSTOMER, STAFF, SYSTEM), actor, reason, occurred_at}`. Append-only. Customers see no employee names, and a staff reason only on a cancellation. |
+
+Rules:
+
+- **Account required (D-20, approved Phase 08):** visitors keep the bag in the browser and are asked to sign in at checkout; the bag joins the account at sign-in. No guest orders.
+- **Delivery areas and fees (D-23, D-24, approved Phase 08):** two demo areas, Phnom Penh (1.50 USD / 6,000 riel, COD allowed) and Provinces (3.00 USD / 12,000 riel, no COD), labelled as demo until the owner changes the fee. An order pays the fee in its own currency and keeps the area name and fee it was charged. No order limit for COD.
+- **Holds (D-21, D-22, approved Phase 08):** KHQR orders are held for `SMCS_KHQR_HOLD_MINUTES` (15); pay-at-pickup orders are held for `SMCS_PICKUP_HOLD_HOURS` (48) from "Ready for pickup"; COD orders are held until delivered or cancelled. COD and pickup orders are confirmed as unpaid; a KHQR order stays pending until the payment is verified.
+- **Cancelling (D-26, approved Phase 08):** customers may cancel while the order is Pending or Confirmed; staff with `cancel_orders` until it is shipped or handed over (Processing and Ready for pickup included). Not while a payment attempt is still being checked. Reserved stock goes back; a paid order becomes `REFUND_DUE` and the refund screen settles it. `can_cancel` on each order says whether the person asking may cancel now.
+- **Money:** dollars round to the cent and riel to the whole riel, half-up (D-13), applied to the subtotal, fee and discount; the total adds those rounded parts. `tax` is always 0 and shown as not charged until D-15 is decided.
+- **Order numbers** look like `SMCS-261216-5RFWBT`: the date and six random characters without I, L, O or U.
+
+Differences from [openapi.yaml](openapi.yaml): there is no `carts/{id}` resource; the signed-in bag is `cart/`, and visitors have no server bag. The quote is `checkout/quote/` rather than part of `POST orders`. Zones are referred to by numeric `id`, not `zone_code`. No `PRICE_CHANGED` problem code yet: a changed total is a `409` with the current totals.
+
 ## Idempotency
 
 Unsafe operations that create money, stock or document effects require an `Idempotency-Key` header. They are marked in the OpenAPI file with `x-idempotency-scope`; the scopes and retention are listed in [transactions.md §3](../architecture/transactions.md#3-idempotency).
@@ -209,7 +237,7 @@ Errors use RFC 9457 problem details with a stable machine `code`:
 
 `GET /payment-attempts/{attempt_ref}` is safe to poll. Responses include `Retry-After` (seconds) as a hint: 2–3 s while pending, longer once the attempt is final. A frontend redirect, a screenshot or a "return URL" from the provider never marks a payment as paid; only the server-side verification in [state-machines.md §5](../architecture/state-machines.md#5-payment-attempt) does.
 
-## Webhooks (inbound)
+## Proposed inbound webhooks for a future approved adapter
 
 | Item | Rule |
 | --- | --- |
@@ -219,9 +247,53 @@ Errors use RFC 9457 problem details with a stable machine `code`:
 | Effect | Recorded first; state changes only after an independent status query ([sequences.md S3](../architecture/sequences.md#s3-successful-khqr-payment)) |
 | Size and rate | Body ≤ 64 KiB; per-provider rate limit |
 
-## Development-only endpoints
+## Phase 09 payment API
 
-`/api/v1/dev/*` (mock gateway controls) exist only when `SMCS_ENV` is `development` or `test` and the `mock_gateway` feature flag is enabled. In any other environment they are not routed (404) and the mock adapter cannot be selected (startup check).
+The generated development schema at `/api/v1/schema/` describes the implemented routes below. The provider webhook design above remains deferred. Phase 9 has no public callback endpoint (Phase 10 adds the PayWay callback below). Staff choose a test scenario, the server-side simulator generates an authenticated event, and the service independently queries the original transaction. The mock adapter has no bank connection.
+
+Use the existing authenticated session and CSRF header for writes. Paths are relative to `/api/v1/`. Money values are decimal strings in the order currency. Order detail includes `server_time`, `expires_at`, `can_retry_payment`, `mock_enabled`, `payments`, `refunds` and `payment_balances` grouped by currency. Every verified receipt counts toward captured funds, including exceptions. Only completed refunds reduce the net. Staff see evidence recorded and job history through payment detail. The API omits raw gateway payloads and evidence from that view.
+
+| Route | Access and contract |
+| --- | --- |
+| `GET orders/{id}/` | Existing order visibility rules. The customer and POS poll the backend. Responses disable storage in caches. |
+| `POST orders/{id}/payments/retry/` | Authorized shopper, originating POS operator or authorized payment staff. Send `attempt_id` and `idempotency_key`. Only the latest failed or expired attempt is eligible during an active hold. Replay the same pair after a lost response. |
+| `POST payments/mock/confirm/` | Development staff with `manage_payments` and order access. Send `order_id`, `attempt_id`, a unique `event_reference` and `outcome`. Receipt fields from clients are rejected. |
+| `POST payments/mock/resolve/` | The same staff access, plus `refund_orders` for verified late or extra charges. Send `order_id`, `attempt_id`, `resolution` (`UNPAID` or `REFUNDED`), `reference` and `evidence`. |
+| `POST orders/{id}/actions/` | Existing actions. For a regular refund send `action=refund`, a unique `reference`, `amount`, evidence for noncash payments, and `return_id` for returned merchandise. Requires `manage_returns` and `refund_orders`. A simulated refund can use `mock_refund_failure=true` to exercise a decline. Inspect the refund status after the response. |
+| `GET admin/payments/` | Requires `manage_payments`. Accepts `day=YYYY-MM-DD`, `scope=day\|all\|pending\|open`, `search` and `page`. 25 attempts per page. Daily currency balances and closing counts use the selected day. Open exceptions span dates. |
+| `GET admin/payments/{id}/` | Payment staff. Attempt, events, exceptions, refunds, settlements and jobs. |
+| `POST admin/payments/{id}/settlements/` | Payment staff. Send a short `reference`, `amount`, `currency` and `evidence`. Optional `business_date` and `refund_id`. Returns 201 on creation and 200 for an identical retry. A variance opens an exception. COD writes share the existing courier ledger. |
+| `POST admin/payment-exceptions/{id}/acknowledge/` | Payment staff. Send `evidence`. An acknowledgment cannot settle uncertain charges or pending refunds. |
+
+### Development simulation
+
+Django registers the two mock routes and the retry route only for an enabled development or test simulation. The service, worker and adapter also check the environment, debug setting and enable flags at runtime. Production and staging expose no payment simulator. No signed provider payload is sent from the browser.
+
+For an existing attempt, an authorized operator can simulate a timeout using the following request body. Use the current IDs. Reusing a reference for a different scenario on the same attempt returns a conflict.
+
+```json
+{"order_id": 41, "attempt_id": 52, "event_reference": "demo-52-check-1", "outcome": "TIMEOUT"}
+```
+
+Scenario names are `PENDING`, `SUCCESS`, `FAILED`, `EXPIRED`, `TIMEOUT`, `DUPLICATE`, `LATE`, `DOUBLE_CHARGE`, `MISMATCH_REFERENCE`, `MISMATCH_AMOUNT`, `MISMATCH_CURRENCY` and `MISMATCH_MERCHANT`. See [payment operations](../payments.md) for recovery and reconciliation.
+
+## Phase 10 KHQR provider API (ABA PayWay)
+
+Added in Phase 10. Off unless `SMCS_PAYWAY_ENABLED` and its settings are valid; see [payment-provider.md](../integrations/payment-provider.md). Paths are relative to `/api/v1/`.
+
+| Route | Access and contract |
+| --- | --- |
+| `GET capabilities/` | Public. Adds `khqr_method` (`KHQR`, `KHQR_MOCK` or `null`) and `khqr_sandbox`. The storefront offers exactly that method. |
+| `POST orders/` | `payment_method=KHQR` is accepted only while PayWay is enabled; otherwise 400 on `payment_method`. |
+| `GET orders/{id}/` | Adds `payment_handoff` (`attempt_id`, `has_qr_image`, `deeplink`, `expires_at`, `sandbox`) for an open provider attempt, else `null`; `khqr_enabled`; `payment_sandbox`. The QR text itself is never returned. |
+| `GET orders/{id}/payments/qr/` | The order's customer or payment staff. The provider's PNG for the open attempt, `Cache-Control: private, no-store`; 404 when there is none. |
+| `POST orders/{id}/payments/check/` | The order's customer, originating POS operator or payment staff. Asks the provider for the status now and returns the order. Throttled to 20 per minute per account. |
+| `POST orders/{id}/payments/retry/` | As in Phase 09, now for either KHQR method. A PayWay retry needs at least 5 minutes left in the hold. |
+| `POST payments/payway/callback/` | PayWay only: no session, no CSRF, throttled to 120 per minute per address, body at most 16 KB. Records the body once and triggers a status check; never marks an order paid. 200 for known and unknown references alike, 400 for malformed, 401 for a bad optional signature, 404 when PayWay is off. |
+| `POST payments/resolve/` | Close a payment review with evidence. Simulator attempts: payment staff in development. KHQR attempts: owner capability `resolve_provider_payments`. Same body as `payments/mock/resolve/`. A KHQR `REFUNDED` resolution records a completed manual refund; nothing is sent to PayWay. |
+| `GET admin/payments/{id}/` | Adds `can_resolve` for the signed-in staff member. |
+
+Customer routes are registered only where the simulator or PayWay can be switched on, so staging and production without PayWay still expose none of them.
 
 ## Generated client
 

@@ -4,6 +4,7 @@ from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView
 
 from commerce import account_views as account
+from commerce import cart_views as cart
 from commerce import catalog_views as catalog
 from commerce import inventory_views as inventory
 from commerce import storefront_views as storefront
@@ -41,6 +42,16 @@ urlpatterns = [
     path("api/v1/wishlist/", storefront.WishlistView.as_view(), name="wishlist"),
     path("api/v1/wishlist/<int:pk>/", storefront.WishlistItemView.as_view(), name="wishlist-item"),
     path("api/v1/admin/exchange-rates/", storefront.AdminExchangeRateView.as_view(), name="admin-exchange-rates"),
+    path("api/v1/delivery-zones/", cart.PublicDeliveryZoneView.as_view(), name="delivery-zones"),
+    path("api/v1/admin/delivery-zones/", cart.AdminDeliveryZoneView.as_view(), name="admin-delivery-zones"),
+    path("api/v1/admin/delivery-zones/<int:pk>/", cart.AdminDeliveryZoneDetailView.as_view(), name="admin-delivery-zone"),
+    path("api/v1/cart/", cart.CartView.as_view(), name="cart"),
+    path("api/v1/cart/items/", cart.CartItemsView.as_view(), name="cart-items"),
+    path("api/v1/cart/items/<int:pk>/", cart.CartItemView.as_view(), name="cart-item"),
+    path("api/v1/cart/merge/", cart.CartMergeView.as_view(), name="cart-merge"),
+    path("api/v1/cart/accept-prices/", cart.CartAcceptPricesView.as_view(), name="cart-accept-prices"),
+    path("api/v1/checkout/quote/", cart.QuoteView.as_view(), name="checkout-quote"),
+    path("api/v1/orders/<int:pk>/history/", cart.OrderHistoryView.as_view(), name="order-history"),
     path("api/v1/admin/products/", catalog.AdminCatalogListView.as_view(), name="admin-products"),
     path("api/v1/admin/products/<slug:slug>/", catalog.AdminCatalogDetailView.as_view(), name="admin-product"),
     path("api/v1/admin/brands/", catalog.AdminBrandView.as_view(), name="admin-brands"),
@@ -67,6 +78,7 @@ urlpatterns = [
     path("api/v1/", include("operations.urls")),
     path("api/v1/", include("commerce.count_urls")),
     path("api/v1/", include("commerce.commerce_urls")),
+    path("api/v1/", include("commerce.reconciliation_urls")),
 ]
 
 if settings.DEBUG:

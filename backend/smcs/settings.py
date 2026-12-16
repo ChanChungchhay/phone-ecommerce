@@ -50,14 +50,29 @@ if not DEBUG and (
 SECRET_KEY = SECRET_KEY or "django-insecure-smcs-local-development-only-ysvkwzrgo6"
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]" if DEBUG else "")
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
-SMCS_ENABLE_MOCK_PAYMENTS = DEBUG and env_flag("SMCS_ENABLE_MOCK_PAYMENTS", env_flag("ENABLE_MOCK_PAYMENTS", True))
+SMCS_ENVIRONMENT = os.environ.get("SMCS_ENVIRONMENT", "production").strip().lower()
+SMCS_ENABLE_MOCK_PAYMENTS = (
+    DEBUG and SMCS_ENVIRONMENT in {"development", "test"}
+    and env_flag("SMCS_ENABLE_MOCK_PAYMENTS", env_flag("ENABLE_MOCK_PAYMENTS", True))
+)
 ENABLE_MOCK_PAYMENTS = SMCS_ENABLE_MOCK_PAYMENTS
-SMCS_ORDER_HOLD_HOURS = env_positive_int("SMCS_ORDER_HOLD_HOURS", "48")
+# Stock holds for unpaid online orders (D-21, D-22). Cash on delivery holds until staff deliver or cancel.
 SMCS_KHQR_HOLD_MINUTES = env_positive_int("SMCS_KHQR_HOLD_MINUTES", "15")
-SMCS_DELIVERY_FEES = {
-    "USD": env_decimal("SMCS_DELIVERY_FEE_USD", "0.00", "0.01", Decimal("999999.99")),
-    "KHR": env_decimal("SMCS_DELIVERY_FEE_KHR", "0", "1", Decimal("999999999")),
-}
+SMCS_PICKUP_HOLD_HOURS = env_positive_int("SMCS_PICKUP_HOLD_HOURS", "48")
+# ABA PayWay KHQR (D-34, Phase 10). Off unless switched on. Sandbox unless the owner approves live use in writing;
+# commerce/payway.py refuses a sandbox gateway in production and a live gateway anywhere else. Keys stay server-side.
+SMCS_PAYWAY_ENABLED = env_flag("SMCS_PAYWAY_ENABLED", False)
+SMCS_PAYWAY_ENVIRONMENT = os.environ.get("SMCS_PAYWAY_ENVIRONMENT", "sandbox").strip().lower()
+SMCS_PAYWAY_LIVE_APPROVED = env_flag("SMCS_PAYWAY_LIVE_APPROVED", False)
+SMCS_PAYWAY_MERCHANT_ID = os.environ.get("SMCS_PAYWAY_MERCHANT_ID", "").strip()
+SMCS_PAYWAY_API_KEY = os.environ.get("SMCS_PAYWAY_API_KEY", "").strip()
+SMCS_PAYWAY_QR_TEMPLATE = os.environ.get("SMCS_PAYWAY_QR_TEMPLATE", "").strip()
+# Public HTTPS address of /api/v1/payments/payway/callback/; its domain must be whitelisted in the PayWay profile.
+SMCS_PAYWAY_CALLBACK_URL = os.environ.get("SMCS_PAYWAY_CALLBACK_URL", "").strip()
+# Optional. When set, callbacks must carry a valid X-PayWay-HMAC-SHA512 header. A callback only triggers a status check.
+SMCS_PAYWAY_CALLBACK_SECRET = os.environ.get("SMCS_PAYWAY_CALLBACK_SECRET", "").strip()
+SMCS_PAYWAY_TIMEOUT_SECONDS = env_positive_int("SMCS_PAYWAY_TIMEOUT_SECONDS", "10")
+# Delivery fees live on delivery zones (D-23), which the owner edits in Admin > Delivery.
 SMCS_POS_DISCOUNT_RATE = env_decimal("SMCS_POS_DISCOUNT_RATE", "0.10", "0.0001", Decimal("1"))
 
 INSTALLED_APPS = [
@@ -144,7 +159,8 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
     ],
-    "DEFAULT_THROTTLE_RATES": {"anon": "1200/hour", "user": "3600/hour", "identity": "30/hour"},
+    "DEFAULT_THROTTLE_RATES": {"anon": "1200/hour", "user": "3600/hour", "identity": "30/hour", "payment_callback": "120/minute",
+                                "payment_check": "20/minute"},
     "NUM_PROXIES": 1 if env_flag("DJANGO_TRUST_CLIENT_PROXY") else 0,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
@@ -159,8 +175,10 @@ SPECTACULAR_SETTINGS = {
         # Phase 06 added a second "kind" choice set; both names are pinned so the Phase 05 name stays.
         "KindEnum": "commerce.models.SpecDefinition.Kind",
         "StockActionKind": "commerce.models.StockAction.Kind",
-    # Phase 07: the catalog metadata lists conditions on sale with the variant's choice set.
-    "ConditionEnum": "commerce.models.Variant.Condition",
+        # Phase 07: the catalog metadata lists conditions on sale with the variant's choice set.
+        "ConditionEnum": "commerce.models.Variant.Condition",
+        # Phase 08: the bag quote shares the online checkout's payment choices; the Phase 07 name stays.
+        "OnlineCheckoutPaymentMethodEnum": "commerce.commerce_views.ONLINE_PAYMENT_METHODS",
         "RoleEnum": "commerce.models.User.Role",
         "StaffRole": "commerce.account_views.STAFF_ROLE_CHOICES",
     },

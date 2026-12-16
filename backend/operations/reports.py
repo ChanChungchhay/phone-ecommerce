@@ -4,6 +4,7 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
@@ -93,21 +94,24 @@ def sales_report(filters):
         row = totals[report_period(restock["created_at"], group), restock["order__channel"], restock["order__currency"]]
         row["cogs"] -= restock["line__unit_cost"] * restock["quantity"]
 
-    refunds = RefundRecord.objects.filter(status="COMPLETED",
-                                          created_at__gte=start, created_at__lt=end).values(
-        "created_at", "order__channel", "currency", "amount",
-    )
+    # Refunds of unapplied charges and pre-sale cancellations belong in the payments
+    # ledger only. They cannot reduce revenue from fulfilled merchandise.
+    refunds = RefundRecord.objects.filter(
+        status="COMPLETED", order__fulfilled_at__isnull=False, attempt__status="PAID",
+    ).annotate(
+        posted=Coalesce("completed_at", "created_at"),
+    ).filter(posted__gte=start, posted__lt=end).values("posted", "order__channel", "currency", "amount")
     for refund in refunds.iterator():
-        row = totals[report_period(refund["created_at"], group), refund["order__channel"], refund["currency"]]
+        row = totals[report_period(refund["posted"], group), refund["order__channel"], refund["currency"]]
         row["refunds"] += refund["amount"]
 
-    payments = PaymentAttempt.objects.filter(verified_at__gte=start, verified_at__lt=end,
-                                             status="PAID").values(
+    payments = PaymentAttempt.objects.filter(verified_at__gte=start, verified_at__lt=end).values(
         "verified_at", "order__channel", "currency", "amount", "method",
     )
     for payment in payments.iterator():
         row = totals[report_period(payment["verified_at"], group), payment["order__channel"], payment["currency"]]
-        metric = {"KHQR_MOCK": "verified_gateway_receipts", "COD": "cod_collected"}.get(payment["method"], "cash_received")
+        metric = {"KHQR_MOCK": "verified_gateway_receipts", "KHQR": "verified_gateway_receipts",
+                  "COD": "cod_collected"}.get(payment["method"], "cash_received")
         row[metric] += payment["amount"]
 
     rows = []
@@ -219,8 +223,9 @@ class ReconciliationView(APIView):
         filters = serializer.validated_data
         start, end = report_bounds(filters)
         statement = {row["provider_reference"]: row for row in filters["entries"]}
-        verified = PaymentAttempt.objects.filter(verified_at__gte=start, verified_at__lt=end,
-                                                 status="PAID", method="KHQR_MOCK")
+        verified = PaymentAttempt.objects.filter(
+            verified_at__gte=start, verified_at__lt=end, method__in=["KHQR", "KHQR_MOCK"],
+        )
         system = {attempt.provider_reference: attempt for attempt in verified}
         results = []
         for reference in sorted(statement.keys() | system.keys()):

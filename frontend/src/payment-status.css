@@ -1,0 +1,79 @@
+.demo-payment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px 28px;
+  margin-bottom: 20px;
+  --status-color: var(--warning);
+}
+.demo-payment:is([data-state="waiting"], [data-state="checking"], [data-state="closed"]) { --status-color: var(--accent); }
+.demo-payment[data-state="verified"] { --status-color: var(--positive); }
+.demo-payment:is([data-state="failed"], [data-state="stale"]) { --status-color: var(--danger); }
+.demo-payment-copy { display: grid; flex: 1 1 320px; min-width: 0; gap: 12px; overflow-wrap: anywhere; }
+.demo-payment-label, .demo-payment h2, .demo-clock, .demo-clock span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.demo-payment-label, .demo-clock { flex-wrap: wrap; gap: 6px 14px; font-variant-numeric: tabular-nums; }
+.demo-payment-label { font-weight: 600; }
+.demo-payment-label strong {
+  font-size: .84rem;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  padding: 5px 10px;
+  border-radius: 6px;
+}
+.demo-payment h2 svg { color: var(--status-color); }
+.demo-payment p { color: var(--muted); max-width: 64ch; margin-top: 4px; }
+.demo-clock span { font-weight: 600; }
+.demo-code {
+  display: grid;
+  place-items: center;
+  width: 154px;
+  aspect-ratio: 1;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: white;
+  color: #101a2c;
+  border-radius: 12px;
+}
+.demo-code > * { grid-area: 1 / 1; width: 100%; }
+.demo-code span {
+  background: #1d4ed8;
+  color: white;
+  box-shadow: 0 0 0 4px white;
+  text-align: center;
+  font-size: .86rem;
+  font-weight: 700;
+  line-height: 2;
+  letter-spacing: .18em;
+}
+.demo-payment[data-state="preparing"] { --status-color: var(--accent); }
+.demo-payment-label .sandbox-badge {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, var(--panel));
+}
+/* The provider's QR stays on white with a quiet zone so banking apps read it in dark mode too. */
+.khqr-code {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.khqr-code img { display: block; width: 220px; max-width: 100%; height: auto; image-rendering: pixelated; }
+.khqr-code figcaption {
+  color: #7a4b00;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+.khqr-help { display: grid; gap: 10px; justify-items: start; }
+@media (max-width: 620px) {
+  .demo-payment { justify-content: center; }
+  .demo-payment .button { width: 100%; }
+}

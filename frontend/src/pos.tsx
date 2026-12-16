@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowUpRight, Banknote, CheckCircle2, Minus, Plus, Printer, QrCode, ScanLine, ShoppingBag, Trash2, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { has } from './access';
 import { amount, api, isEmployee, label, listAll, newKey, productImage, totalOf, type CartLine, type Order, type Shift } from './api';
 import { useStore } from './store';
@@ -29,6 +29,7 @@ function quickCash(total: string, currency: string) {
 }
 
 function Sale() {
+  const navigate = useNavigate();
   const { products, loading, catalogError, refresh, ensureProducts, lang, tr, user, mockKhqrEnabled } = useStore();
   useEffect(() => { ensureProducts(); }, [ensureProducts]);
   const [shift, setShift] = useState<Shift | null>(null);
@@ -61,7 +62,7 @@ function Sale() {
   const discountValue = canDiscount ? Math.min(cents(discount), cents(subtotal)) : 0;
   const total = (Math.max(cents(subtotal) - discountValue, 0) / 100).toFixed(2);
   const cashBlocked = method === 'CASH' && shift?.currency !== saleCurrency;
-  const cannotSubmit = busy || !canSell || !items.length || cashBlocked;
+  const cannotSubmit = busy || !canSell || !items.length || cashBlocked || (method === 'KHQR_MOCK' && !mockKhqrEnabled);
   const itemCount = items.reduce((sum, line) => sum + line.quantity, 0);
   const inBag = (id: number) => items.find((line) => line.variant.id === id)?.quantity ?? 0;
 
@@ -144,6 +145,11 @@ function Sale() {
     if (key.current.payload !== serialized) key.current = { payload: serialized, value: newKey() };
     try {
       const submitted = await api<Order>('pos/sales/', { json: { ...payload, idempotency_key: key.current.value } });
+      if (submitted.payment_method === 'KHQR_MOCK') {
+        void refresh();
+        navigate('/orders/' + submitted.id);
+        return;
+      }
       formElement.reset(); setOrder(submitted); setItems([]); setCash(''); setDiscount(''); setSerials({});
       key.current = { payload: '', value: newKey() }; void refresh(); void loadShift();
     } catch (error) { setProblem((error as Error).message); }
@@ -258,7 +264,8 @@ function Sale() {
             {method === 'CASH' && <div className="summary-line"><span>{tr('Change', 'ប្រាក់អាប់')}</span><strong>{amount(Math.max(0, Number(cash) - Number(total)), saleCurrency, lang)}</strong></div>}
             <div className="summary-line order-total"><strong>{tr('Total', 'សរុប')}</strong><strong className="pos-grand-total">{amount(total, saleCurrency, lang)}</strong></div>
           </div>
-          <button className="button primary pos-charge" disabled={cannotSubmit} aria-keyshortcuts="F9">{busy ? tr('Saving…', 'កំពុងរក្សាទុក…') : <>{tr('Submit sale', 'បញ្ជូនការលក់')} · {amount(total, saleCurrency, lang)}<kbd aria-hidden="true">F9</kbd></>}</button>
+          {method === 'KHQR_MOCK' && <small>{tr('Demo only. This reserves the items without collecting money.', 'សម្រាប់សាកល្បងប៉ុណ្ណោះ។ ទំនិញត្រូវបានរក្សាទុកដោយគ្មានការទទួលប្រាក់។')}</small>}
+          <button className="button primary pos-charge" disabled={cannotSubmit} aria-keyshortcuts="F9">{busy ? tr('Saving…', 'កំពុងរក្សាទុក…') : <>{method === 'KHQR_MOCK' ? tr('Open demo QR', 'បើកកូដ QR សាកល្បង') : tr('Submit sale', 'បញ្ជូនការលក់')} · {amount(total, saleCurrency, lang)}<kbd aria-hidden="true">F9</kbd></>}</button>
         </form>
       </div>
     </div>

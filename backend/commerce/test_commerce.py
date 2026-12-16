@@ -17,9 +17,10 @@ from operations.models import CashEntry
 from operations.services import open_shift
 
 from .models import (
-    Brand, Category, DeviceUnit, Inventory, Location, Order, PaymentEvent, Product,
+    Brand, Category, DeliveryZone, DeviceUnit, Inventory, Location, Order, PaymentEvent, Product,
     StockMovement, User, Variant, WarrantyRecord,
 )
+from .payments import digest
 from .services import (
     Conflict, checkout, expire_due_orders, expired_holds_awaiting_payment, order_action, record_mock_payment,
     resolve_mock_payment, retry_mock_payment,
@@ -71,6 +72,17 @@ class CommerceFixtures:
             payload.update(fulfillment="IN_STORE", cash_received=Decimal("100.00") * quantity)
         return payload
 
+    def delivery_zone(self, code="phnom-penh"):
+        # The migration seeds the demo zones; flush-based tests remove them, so recreate when needed.
+        defaults = {"name": code.replace("-", " ").title(), "fee_usd": Decimal("1.50"), "fee_khr": 6000, "cod_allowed": code == "phnom-penh"}
+        return DeliveryZone.objects.get_or_create(code=code, defaults=defaults)[0]
+
+    def deliver(self, payload, code="phnom-penh", address="Street 1", zone=None):
+        """Turn a pickup payload into a delivery to a zone, adding the zone's fee to the confirmed total."""
+        zone = zone or self.delivery_zone(code)
+        payload.update(fulfillment="DELIVERY", address=address, zone=zone.pk, expected_total=payload["expected_total"] + zone.fee_usd)
+        return payload
+
     def action(self, order, action, **data):
         return order_action(order_id=order.pk, actor=self.owner, action=action, data=data)
 
@@ -81,10 +93,14 @@ class CommerceTests(CommerceFixtures, TestCase):
         client = APIClient()
         url = "/api/v1/capabilities/"
         enabled = client.get(url)
-        self.assertEqual(enabled.data, {"mock_khqr_enabled": True})
+        # Phase 08: the hold lengths (D-21, D-22) travel with the capabilities so the shop can state them.
+        # Phase 10: khqr_method names the KHQR choice (simulator here; ABA PayWay when configured).
+        self.assertEqual(enabled.data, {"mock_khqr_enabled": True, "khqr_method": "KHQR_MOCK", "khqr_sandbox": False,
+                                        "khqr_hold_minutes": 15, "pickup_hold_hours": 48})
         self.assertEqual(enabled.headers["Cache-Control"], "no-store")
         with override_settings(ENABLE_MOCK_PAYMENTS=False):
-            self.assertEqual(client.get(url).data, {"mock_khqr_enabled": False})
+            self.assertEqual(client.get(url).data["mock_khqr_enabled"], False)
+            self.assertEqual(client.get(url).data["khqr_method"], None)
 
     def test_reservation_idempotency_serialized_fulfillment_and_refund(self):
         variant = self.variant(10, serialized=True)
@@ -174,7 +190,7 @@ class CommerceTests(CommerceFixtures, TestCase):
     def test_payment_verification_retry_and_duplicate_events(self):
         variant = self.variant(1)
         order, _ = checkout(actor=self.customer, data=self.checkout_data(variant, method="KHQR_MOCK"), channel="ONLINE")
-        event = {"outcome": "SUCCESS", "amount": Decimal("99.00"), "event_reference": "mismatch"}
+        event = {"outcome": "MISMATCH_AMOUNT", "event_reference": "mismatch"}
         self.assertEqual(record_mock_payment(order_id=order.pk, actor=self.owner, data=event).payment_status, "PENDING")
         self.assertEqual(order.payment_attempts.get().status, "REVIEW")
         with self.assertRaises(Conflict):
@@ -287,10 +303,17 @@ class CommerceTests(CommerceFixtures, TestCase):
         order_id = submitted.data["id"]
         receipt_url = f"{endpoint}{order_id}/receipt/"
         self.assertEqual(client.get(receipt_url).status_code, 409)
+        denied = client.post(
+            "/api/v1/payments/mock/confirm/", {"order_id": order_id, "outcome": "SUCCESS"}, format="json",
+        )
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(client.get(receipt_url).status_code, 409)
+        client.force_authenticate(user=self.owner)
         payment = client.post(
             "/api/v1/payments/mock/confirm/", {"order_id": order_id, "outcome": "SUCCESS"}, format="json",
         )
         self.assertEqual((payment.status_code, payment.data["payment_status"]), (200, "PAID"))
+        client.force_authenticate(user=self.customer)
         for _ in range(2):
             receipt = client.get(receipt_url)
             self.assertEqual((receipt.status_code, receipt.data["receipt_number"]), (200, submitted.data["number"]))
@@ -300,7 +323,7 @@ class CommerceTests(CommerceFixtures, TestCase):
     def test_cod_collection_and_nonserialized_quarantine_are_independent(self):
         variant = self.variant(2)
         data = self.checkout_data(variant, method="COD")
-        data.update(fulfillment="DELIVERY", address="Street 1")
+        self.deliver(data)
         order, _ = checkout(actor=self.customer, data=data, channel="ONLINE")
         self.action(order, "advance", target_status="PROCESSING")
         self.action(order, "advance", target_status="SHIPPED")
@@ -311,7 +334,7 @@ class CommerceTests(CommerceFixtures, TestCase):
         self.action(order, "collect", evidence="courier collection ABC")
         self.action(order, "fulfill")
         event = order.payment_attempts.get().events.get()
-        self.assertEqual(event.payload["evidence"], "courier collection ABC")
+        self.assertEqual(event.payload, {"evidence_hash": digest("courier collection ABC")})
         self.assertEqual(self.balance(variant), (1, 0, 1))
         self.action(
             order, "return", line_id=order.lines.get().pk, quantity=1, disposition="QUARANTINE",
@@ -324,7 +347,8 @@ class CommerceTests(CommerceFixtures, TestCase):
     def test_paid_refused_shipment_can_be_returned_and_refunded(self):
         variant = self.variant(2, serialized=True)
         data = self.checkout_data(variant, quantity=2, method="KHQR_MOCK")
-        data.update(fulfillment="DELIVERY", address="Street 1")
+        # A zone without a fee, so refunding both returned devices refunds the whole payment.
+        self.deliver(data, zone=DeliveryZone.objects.create(code="no-fee", name="No fee", fee_usd=0, fee_khr=0))
         order, _ = checkout(actor=self.customer, data=data, channel="ONLINE")
         record_mock_payment(order_id=order.pk, actor=self.owner, data={"outcome": "SUCCESS"})
         self.action(order, "advance", target_status="PROCESSING")

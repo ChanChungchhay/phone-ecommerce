@@ -13,7 +13,11 @@ ROLE_CAPABILITIES = {
     User.Role.CUSTOMER: set(),
 }
 # Owner-only by default; the owner may grant them to a person (manage_roles excepted).
-CAPABILITIES = set.union(set(), *ROLE_CAPABILITIES.values()) | {"manage_roles", "read_audit", "manage_exchange_rate"}
+CAPABILITIES = set.union(set(), *ROLE_CAPABILITIES.values()) | {
+    "manage_roles", "read_audit", "manage_exchange_rate", "manage_delivery",
+    # Phase 10: settle a real provider payment outside the provider (manual unpaid, manual refund) with bank evidence.
+    "resolve_provider_payments",
+}
 
 
 def allowed(user, capability):

@@ -5,7 +5,8 @@ import { Compare, Home, Wishlist } from './catalog';
 import { ProductDetail } from './product';
 import { BrandShop, CategoryShop, Shop } from './shop';
 import { PasswordReset, StaffSignIn } from './auth';
-import { Account, Cart, Checkout, OrderDetail, Support } from './customer';
+import { Account, OrderDetail, Support } from './customer';
+import { Cart, Checkout } from './checkout';
 import { StoreProvider, useStore } from './store';
 import { Empty, PageTitle, Shell } from './ui';
 // Self-hosted fonts: Poppins for Latin text (Latin and Latin Extended only),

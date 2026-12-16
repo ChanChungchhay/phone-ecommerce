@@ -12,10 +12,32 @@ export type Product = {
   brand_slug?: string; category_slug?: string; published?: boolean; price?: string;
 };
 export type SpecDefinition = { key: string; label: string; label_km: string; kind: 'TEXT' | 'NUMBER' | 'BOOLEAN'; unit: string; position: number };
-export type CartLine = { product: Product; variant: Variant; quantity: number; unitId?: number };
+/** A bag line. Signed-in bags live on the server (id, priceSeen, warnings); a visitor's bag stays in this browser. */
+export type CartLine = {
+  product: Product; variant: Variant; quantity: number; unitId?: number;
+  id?: number; priceSeen?: string; priceChanged?: boolean; warnings?: string[]; available?: number;
+};
+export type ServerCart = {
+  items: { id: number; product: Product; variant: Variant; quantity: number; unit_id: number | null; price_seen: string; price_changed: boolean; available: number; warnings: string[] }[];
+  currency: string; subtotal: string; count: number; skipped?: number;
+};
+export const fromServerCart = (data: ServerCart): CartLine[] => data.items.map((item) => ({
+  id: item.id, product: item.product, variant: item.variant, quantity: item.quantity, unitId: item.unit_id ?? undefined,
+  priceSeen: item.price_seen, priceChanged: item.price_changed, warnings: item.warnings, available: item.available,
+}));
+export type DeliveryZone = { id: number; code: string; name: string; name_km: string; fee_usd: string; fee_khr: string; cod_allowed: boolean; demo_fee: boolean };
+export type Quote = {
+  currency: string; subtotal: string; discount: string; shipping: string; tax: string; total: string; zone: DeliveryZone | null; can_checkout: boolean;
+  lines: { variant_id: number; unit_id: number | null; sku: string; name: string; quantity: number; unit_price: string | null; line_total: string | null; available: number; warnings: string[] }[];
+};
+export type StatusChange = { id: number; field: string; from_status: string; to_status: string; actor_type: 'CUSTOMER' | 'STAFF' | 'SYSTEM'; actor: string; reason: string; occurred_at: string };
+/** The provider QR the customer can still pay (ABA PayWay, Phase 10). Never proof of payment. */
+export type PaymentHandoff = { attempt_id: number; has_qr_image: boolean; deeplink: string; expires_at: string; sandbox: boolean };
 export type Order = {
+  server_time?: string; mock_enabled?: boolean; can_retry_payment?: boolean;
+  payment_handoff?: PaymentHandoff | null; khqr_enabled?: boolean; payment_sandbox?: boolean;
   id: number; number: string; status: string; payment_status: string; fulfillment_status: string; payment_method?: string;
-  currency: string; total: string; subtotal?: string; shipping?: string; sales_channel?: string; channel?: string; discount?: string; fulfillment_method?: string; pickup_code?: string; receipt_number?: string; expires_at?: string;
+  currency: string; total: string; subtotal?: string; shipping?: string; tax?: string; delivery_zone_name?: string; can_cancel?: boolean; contact?: { name?: string; phone?: string; address?: string }; sales_channel?: string; channel?: string; discount?: string; fulfillment_method?: string; pickup_code?: string; receipt_number?: string; expires_at?: string;
   created_at: string; updated_at?: string; items?: { id: number; sku: string; name?: string; variant_name?: string; product_name?: string; quantity: number; price?: string; unit_price?: string; subtotal?: string; warranty_end?: string; warranty?: { id: number; starts_at: string; ends_at: string; terms: string }[]; units?: { id: number; serial: string; status: string }[] }[];
   payments?: { id: number; reference?: string; provider_reference?: string; status: string; method?: string; amount: string; cash_received?: string | null; change?: string | null }[];
   returns?: { id: number; line_id: number; unit_id?: number; quantity: number; status: string; disposition: string; reason: string; reference: string }[];

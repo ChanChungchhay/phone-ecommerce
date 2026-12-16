@@ -193,6 +193,11 @@ class Order(models.Model):
     discount = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     shipping = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=14, decimal_places=2)
+    # D-15 is blocked: no tax is charged until the accountant confirms the rules, so this stays zero.
+    tax = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    # Delivery snapshot (Phase 08): the zone chosen and its name at order time. The fee is `shipping`.
+    delivery_zone = models.ForeignKey("DeliveryZone", on_delete=models.PROTECT, null=True, blank=True, related_name="orders")
+    delivery_zone_name = models.CharField(max_length=80, blank=True)
     idempotency_key = models.CharField(max_length=120)
     request_hash = models.CharField(max_length=64)
     pickup_code = models.CharField(max_length=60, blank=True)
@@ -209,6 +214,15 @@ class Order(models.Model):
             models.CheckConstraint(condition=models.Q(total__gte=0), name="order_total_nonnegative"),
         ]
         indexes = [models.Index(fields=["channel", "created_at"]), models.Index(fields=["status", "expires_at"])]
+
+    TRACKED_STATES = ("status", "payment_status", "fulfillment_status")
+
+    @classmethod
+    def from_db(cls, db, field_names, values):
+        order = super().from_db(db, field_names, values)
+        # The states as loaded, so a save can record what changed (OrderStatusChange).
+        order.saved_states = {field: getattr(order, field) for field in cls.TRACKED_STATES if field in order.__dict__}
+        return order
 
 
 class OrderLine(models.Model):
@@ -310,6 +324,35 @@ class StockMovement(models.Model):
         raise AppendOnlyError("Stock movements are append-only.")
 
 
+class PaymentSnapshot(models.Model):
+    """Keep the original obligation, events and statement evidence intact."""
+
+    objects = AppendOnlyQuerySet.as_manager()
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise AppendOnlyError(f"{type(self).__name__} rows are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise AppendOnlyError(f"{type(self).__name__} rows are append-only.")
+
+
+class PaymentIntent(PaymentSnapshot):
+    """One checkout obligation. Attempts share the order and its original stock reservation."""
+
+    order = models.OneToOneField(Order, on_delete=models.PROTECT, related_name="payment_intent")
+    reservation_reference = models.CharField(max_length=48, unique=True)
+    method = models.CharField(max_length=16)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    merchant = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class PaymentAttempt(models.Model):
     order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="payment_attempts")
     method = models.CharField(max_length=16)
@@ -318,15 +361,20 @@ class PaymentAttempt(models.Model):
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     provider = models.CharField(max_length=32)
     provider_reference = models.CharField(max_length=120, null=True, blank=True)
+    idempotency_key = models.CharField(max_length=64, null=True, blank=True)
+    retry_of = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True)
     reason = models.CharField(max_length=240, blank=True)
     verified_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["provider", "provider_reference"], name="unique_provider_payment")]
+        constraints = [
+            models.UniqueConstraint(fields=["provider", "provider_reference"], name="unique_provider_payment"),
+            models.UniqueConstraint(fields=["order", "idempotency_key"], name="unique_attempt_request"),
+        ]
 
 
-class PaymentEvent(models.Model):
+class PaymentEvent(PaymentSnapshot):
     attempt = models.ForeignKey(PaymentAttempt, on_delete=models.PROTECT, related_name="events")
     reference = models.CharField(max_length=120)
     kind = models.CharField(max_length=24)
@@ -363,6 +411,9 @@ class RefundRecord(models.Model):
     currency = models.CharField(max_length=3)
     status = models.CharField(max_length=24)
     reference = models.CharField(max_length=120)
+    provider_reference = models.CharField(max_length=120, unique=True, null=True, blank=True)
+    evidence = models.CharField(max_length=64, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -371,6 +422,80 @@ class RefundRecord(models.Model):
             models.UniqueConstraint(fields=["order", "reference"], name="unique_refund_request"),
             models.CheckConstraint(condition=models.Q(amount__gt=0), name="refund_amount_positive"),
         ]
+
+
+class PaymentException(models.Model):
+    attempt = models.ForeignKey(PaymentAttempt, on_delete=models.PROTECT, related_name="exceptions")
+    key = models.CharField(max_length=64, unique=True)
+    kind = models.CharField(max_length=32)
+    reason = models.CharField(max_length=240)
+    status = models.CharField(max_length=12, default="OPEN", db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True)
+    evidence = models.CharField(max_length=64, blank=True)
+
+
+class SettlementRecord(PaymentSnapshot):
+    attempt = models.ForeignKey(PaymentAttempt, on_delete=models.PROTECT, related_name="settlements")
+    refund = models.ForeignKey(RefundRecord, on_delete=models.PROTECT, null=True, blank=True, related_name="settlements")
+    kind = models.CharField(max_length=16)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    reference = models.CharField(max_length=120, unique=True)
+    evidence = models.CharField(max_length=64)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    business_date = models.DateField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name="settlement_positive")]
+
+
+class PaymentJob(models.Model):
+    """Transactional outbox. The same row advances from create to verification."""
+
+    attempt = models.ForeignKey(PaymentAttempt, on_delete=models.PROTECT, related_name="jobs")
+    refund = models.OneToOneField(RefundRecord, on_delete=models.PROTECT, null=True, blank=True, related_name="job")
+    key = models.CharField(max_length=80, unique=True)
+    kind = models.CharField(max_length=12)
+    state = models.CharField(max_length=12, default="READY")
+    tries = models.PositiveIntegerField(default=0)
+    due_at = models.DateTimeField()
+    lease = models.CharField(max_length=32, blank=True)
+    simulate_failure = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["state", "due_at"])]
+
+
+class PaymentHandoff(models.Model):
+    """What the customer needs to pay one provider attempt (Phase 10). Never proof of payment.
+
+    The QR image is served on its own route so order polling does not resend it.
+    """
+
+    attempt = models.OneToOneField(PaymentAttempt, on_delete=models.PROTECT, related_name="handoff")
+    qr_string = models.TextField()
+    qr_image = models.TextField(blank=True, help_text="Base64 PNG from the provider; empty when it sent none.")
+    deeplink = models.CharField(max_length=2048, blank=True)
+    expires_at = models.DateTimeField(help_text="When the provider stops accepting payment for this QR.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class MockTransaction(models.Model):
+    """Isolated simulated provider ledger. Never use an order or attempt as provider truth."""
+
+    reference = models.CharField(max_length=120, unique=True)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+    currency = models.CharField(max_length=3)
+    merchant = models.CharField(max_length=64)
+    status = models.CharField(max_length=24)
+    event_id = models.CharField(max_length=64)
+    refunds = models.JSONField(default=dict, blank=True)
+    events = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class WarrantyRecord(models.Model):
@@ -555,3 +680,93 @@ class WishlistItem(models.Model):
     class Meta:
         ordering = ["-created_at", "-id"]
         constraints = [models.UniqueConstraint(fields=["user", "product"], name="unique_wishlist_product")]
+
+
+class DeliveryZone(models.Model):
+    """Where the store delivers and what it charges (D-23, D-24). Orders keep their own fee snapshot.
+
+    A zone has a fee in each currency, so an order in riel is never charged a converted dollar fee
+    (D-10, D-12). `demo_fee` marks the placeholder fees until the owner enters real ones.
+    """
+
+    code = models.SlugField(max_length=32, unique=True)
+    name = models.CharField(max_length=80, unique=True)
+    name_km = models.CharField(max_length=80, blank=True)
+    fee_usd = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(0)])
+    fee_khr = models.DecimalField(max_digits=14, decimal_places=2, validators=[MinValueValidator(0)])
+    cod_allowed = models.BooleanField(default=False)
+    active = models.BooleanField(default=True)
+    demo_fee = models.BooleanField(default=False)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(fee_usd__gte=0, fee_khr__gte=0), name="delivery_fee_nonnegative"),
+        ]
+
+    def fee(self, currency):
+        return self.fee_khr if currency == "KHR" else self.fee_usd
+
+    def __str__(self):
+        return self.name
+
+
+class Cart(models.Model):
+    """A signed-in shopper's bag. It never reserves stock; checkout does (BR-13, AT-BR13-1)."""
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="cart")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class CartItem(models.Model):
+    cart = models.ForeignKey(Cart, on_delete=models.CASCADE, related_name="items")
+    variant = models.ForeignKey(Variant, on_delete=models.CASCADE, related_name="+")
+    # A chosen pre-owned device, or none for "any device of this variant".
+    unit = models.ForeignKey("DeviceUnit", on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    # The unit's id, or 0. MySQL has no partial unique indexes, so uniqueness uses this column.
+    slot = models.PositiveIntegerField(default=0)
+    quantity = models.PositiveSmallIntegerField()
+    # The price the shopper saw when adding, so the bag can say when it changed.
+    price_seen = models.DecimalField(max_digits=14, decimal_places=2)
+    currency_seen = models.CharField(max_length=3)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["added_at", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["cart", "variant", "slot"], name="unique_cart_line"),
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="cart_quantity_positive"),
+        ]
+
+
+class OrderStatusChange(models.Model):
+    """One change of an order's status, payment status or fulfillment status. Append-only (state-machines.md)."""
+
+    class Actor(models.TextChoices):
+        CUSTOMER = "CUSTOMER", "Customer"
+        STAFF = "STAFF", "Staff"
+        SYSTEM = "SYSTEM", "System"
+
+    objects = AppendOnlyQuerySet.as_manager()
+
+    order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="status_changes")
+    field = models.CharField(max_length=20)
+    from_status = models.CharField(max_length=24, blank=True)
+    to_status = models.CharField(max_length=24)
+    actor_type = models.CharField(max_length=8, choices=Actor.choices)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    reason = models.CharField(max_length=240, blank=True)
+    occurred_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["occurred_at", "id"]
+        indexes = [models.Index(fields=["order", "occurred_at"], name="order_history_idx")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise AppendOnlyError("OrderStatusChange rows are append-only.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise AppendOnlyError("OrderStatusChange rows are append-only.")

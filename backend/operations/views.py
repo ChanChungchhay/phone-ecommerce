@@ -1,16 +1,16 @@
 from decimal import Decimal
 
-from django.db import transaction
 from django.utils import timezone
 from drf_spectacular.utils import PolymorphicProxySerializer, extend_schema, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from commerce.access import allowed
-from commerce.models import AuditEvent, Order, PaymentAttempt
+from commerce.reconciliation import record_remittance, validate_statement_reference
+from commerce.stock import run_with_lock_retry
 
 from .models import CashShift, CourierRemittance, OrderNotification
 from .services import close_shift, open_shift
@@ -141,7 +141,7 @@ class NotificationView(APIView):
 
 class RemittanceInput(serializers.Serializer):
     order_id = serializers.IntegerField(min_value=1)
-    reference = serializers.CharField(max_length=120)
+    reference = serializers.CharField(max_length=120, validators=[validate_statement_reference])
     amount = serializers.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
 
 
@@ -168,26 +168,10 @@ class RemittanceView(APIView):
         return Response({"results": RemittanceSerializer(remittances, many=True).data})
 
     @extend_schema(request=RemittanceInput, responses={200: RemittanceSerializer, 201: RemittanceSerializer})
-    @transaction.atomic
     def post(self, request):
         require_capabilities(request.user, "manage_payments")
         serializer = RemittanceInput(data=request.data)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        order = Order.objects.select_for_update().filter(pk=data["order_id"], payment_method="COD").first()
-        if order is None:
-            raise NotFound("COD order not found.")
-        payment = PaymentAttempt.objects.filter(order=order, method="COD", status="PAID", verified_at__isnull=False).first()
-        if payment is None:
-            raise ValidationError({"detail": "Record documented customer collection first."})
-        remittance, created = CourierRemittance.objects.get_or_create(
-            order=order, defaults={"actor": request.user, "reference": data["reference"], "amount": data["amount"],
-                                   "expected_amount": payment.amount, "currency": payment.currency},
-        )
-        if remittance.reference != data["reference"] or remittance.amount != data["amount"]:
-            raise ValidationError({"detail": "This COD order already has a different remittance on record."})
-        if created:
-            AuditEvent.objects.create(actor=request.user, action="payment.courier_remittance", target=f"Order:{order.pk}",
-                                      details={"remittance_id": remittance.pk})
+        remittance, created = run_with_lock_retry(lambda: record_remittance(request.user, serializer.validated_data))
         return Response(RemittanceSerializer(remittance).data,
                         status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)

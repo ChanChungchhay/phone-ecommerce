@@ -14,7 +14,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 
 from django.core.management import CommandError, call_command
-from django.db import IntegrityError, OperationalError, close_old_connections, connection, connections, transaction
+from django.db import DataError, IntegrityError, OperationalError, close_old_connections, connection, connections, transaction
 from django.db.models import F
 from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
@@ -151,8 +151,14 @@ class EngineInvariantTests(InventoryFixtures, TestCase):
             with self.assertRaises(Conflict):
                 apply_movement(balance, reserved=3, kind="TEST", quantity=3, reference="t", reason="t", actor=self.owner)
         for change in ({"on_hand": -1}, {"reserved": 3}, {"quarantined": -1}):
-            with self.subTest(change=change), self.assertRaises(IntegrityError), transaction.atomic():
-                Inventory.objects.filter(variant=variant).update(**change)
+            # MySQL rejects a negative value at the unsigned column before checking constraints.
+            unsigned = connection.vendor == "mysql" and next(iter(change.values())) < 0
+            with self.subTest(change=change):
+                with self.assertRaises(DataError if unsigned else IntegrityError) as rejected, transaction.atomic():
+                    Inventory.objects.filter(variant=variant).update(**change)
+                if unsigned:
+                    self.assertEqual(rejected.exception.args[0], 1264)
+                self.assertEqual(Inventory.objects.get(variant=variant).quarantined, 0)
         self.assertEqual(self.balance(variant), (2, 0, 2))
 
     def test_movements_are_append_only(self):

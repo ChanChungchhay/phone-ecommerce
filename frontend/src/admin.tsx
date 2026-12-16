@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowUpRight, BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, CreditCard, Download, LayoutDashboard, PackageSearch, Printer, Search, ShieldCheck, Truck, UserPlus, Users, Wallet } from 'lucide-react';
+import { ArrowUpRight, BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, CreditCard, Download, LayoutDashboard, MapPinned, PackageSearch, Printer, Search, ShieldCheck, Truck, UserPlus, Users, Wallet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PasswordField } from './auth';
 import { amount, api, listAll, statusName, type Order, type Shift } from './api';
@@ -7,6 +7,8 @@ import { OrderTable } from './customer';
 import { NotificationDeliveries } from './notificationDeliveries';
 import { CatalogAdmin } from './catalogAdmin';
 import { ExchangeRates } from './exchangeRates';
+import { DeliveryZones } from './deliveryZones';
+import { PaymentAdmin } from './paymentAdmin';
 import { InventoryAdmin, PurchasingAdmin } from './inventoryAdmin';
 import { adminSections, has, type AdminGroup } from './access';
 import { Overview } from './dashboard';
@@ -15,7 +17,6 @@ import { useStore } from './store';
 import { ErrorBox, Field, PageTitle, TableScroll } from './ui';
 
 type ReportRow = Record<string, string | number> & { period: string; channel: string; currency: string };
-type Payment = { id: number; order_id: number; provider_reference: string; currency: string; amount: string; status: string; reason?: string };
 type Remittance = { id: number; order_id: number; reference: string; currency: string; amount: string; expected_amount: string; discrepancy: string };
 type Member = { id: number; username: string; first_name?: string; last_name?: string; email?: string | null; role: string; permissions: Record<string, boolean>; is_active: boolean; last_login?: string | null };
 
@@ -54,7 +55,7 @@ export function Admin() {
 const sectionIcons: Record<string, ReactNode> = {
   overview: <LayoutDashboard size={18} />, orders: <ClipboardList size={18} />, payments: <CreditCard size={18} />, shifts: <Wallet size={18} />,
   reports: <BarChart3 size={18} />, inventory: <Boxes size={18} />, catalog: <PackageSearch size={18} />, purchases: <Truck size={18} />,
-  notifications: <Bell size={18} />, currency: <CircleDollarSign size={18} />, audit: <ShieldCheck size={18} />, staff: <Users size={18} />,
+  notifications: <Bell size={18} />, delivery: <MapPinned size={18} />, currency: <CircleDollarSign size={18} />, audit: <ShieldCheck size={18} />, staff: <Users size={18} />,
 };
 
 function Workspace() {
@@ -63,7 +64,7 @@ function Workspace() {
   const sections = adminSections(user);
   const screens: Record<string, ReactNode> = {
     overview: <Overview />, orders: <Orders />, inventory: <InventoryAdmin />, catalog: <CatalogAdmin />, purchases: <PurchasingAdmin />, reports: <Reports />,
-    payments: <Payments />, notifications: <NotificationDeliveries />, currency: <ExchangeRates />, shifts: <CashShifts />, audit: <Audit />, staff: <StaffMembers />,
+    payments: <PaymentAdmin today={businessDate()}><StatementComparison /><CourierRemittances /></PaymentAdmin>, notifications: <NotificationDeliveries />, delivery: <DeliveryZones />, currency: <ExchangeRates />, shifts: <CashShifts />, audit: <Audit />, staff: <StaffMembers />,
   };
   const groups: { value: AdminGroup; name?: string }[] = [
     { value: 'overview' }, { value: 'sales', name: tr('Sales', 'ការលក់') },
@@ -151,10 +152,9 @@ function Reports() {
   </section>;
 }
 
-function Payments() {
-  const { tr, lang } = useStore();
+function StatementComparison() {
+  const { tr } = useStore();
   const [query, setQuery] = useState(() => new URLSearchParams({ start: businessDate().slice(0, 8) + '01', end: businessDate() }));
-  const payments = useRows<Payment>('admin/reports/reconciliation/?' + query);
   const [checked, setChecked] = useState<{ provider_reference: string; status: string }[]>([]);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -163,7 +163,9 @@ function Payments() {
     const text = String(new FormData(event.currentTarget).get('entries') || '');
     try {
       const entries = text.split('\n').filter((line) => line.trim()).map((line) => {
-        const [provider_reference, currency, amount] = line.split(',').map((item) => item.trim());
+        const values = line.split(',').map((item) => item.trim());
+        if (values.length !== 3) throw new Error(tr('Enter one reference, currency and amount per line.', 'សូមបញ្ចូលលេខយោង រូបិយប័ណ្ណ និងចំនួនប្រាក់ក្នុងជួរនីមួយៗ។'));
+        const [provider_reference, currency, amount] = values;
         return { provider_reference, currency, amount };
       });
       const response = await api<{ results: typeof checked }>('admin/reports/reconciliation/', { json: { ...Object.fromEntries(query), entries } });
@@ -171,42 +173,26 @@ function Payments() {
     } catch (error) { setProblem((error as Error).message); }
     finally { setBusy(false); }
   }
-  return <div className="stack"><section className="panel form-stack"><h2>{tr('Payment reconciliation', 'ផ្ទៀងផ្ទាត់ការទូទាត់')}</h2><ReportPeriod onSubmit={setQuery} /><State loading={payments.loading} error={payments.error} empty={!payments.data.length} />
-    <DataTable heading={[tr('Order', 'បញ្ជាទិញ'), tr('Provider reference', 'ឯកសារយោងអ្នកផ្ដល់សេវា'), tr('Amount', 'ចំនួនប្រាក់'), tr('Status', 'ស្ថានភាព'), tr('Reason', 'មូលហេតុ')]} items={payments.data.map((entry) => ({ id: entry.id, values: [<Link className="subtle-link" to={'/orders/' + entry.order_id}>#{entry.order_id}</Link>, entry.provider_reference, amount(entry.amount, entry.currency, lang), statusName(entry.status), entry.reason || '—'] }))} />
+  return <details className="panel payment-fold">
+    <summary>{tr('Compare a gateway statement', 'ផ្ទៀងផ្ទាត់របាយការណ៍ច្រកទូទាត់')}</summary>
+    <div className="form-stack">
+    <ReportPeriod onSubmit={(value) => { setQuery(value); setChecked([]); }} />
+    <p className="muted">{tr('Verified gateway receipts only. Enter statement IDs, never bank details.', 'បង្កាន់ដៃពីច្រកទូទាត់ដែលបានផ្ទៀងផ្ទាត់ប៉ុណ្ណោះ។ បញ្ចូលតែលេខយោង កុំបញ្ចូលព័ត៌មានធនាគារ។')} {query.get('start')} – {query.get('end')}</p>
     <form className="form-stack" onSubmit={reconcile}><Field label={tr('Statement rows: reference, currency, amount', 'ជួររបាយការណ៍៖ ឯកសារយោង រូបិយប័ណ្ណ ចំនួនប្រាក់')}><textarea name="entries" rows={3} required /></Field><ErrorBox>{problem}</ErrorBox><button className="button secondary" disabled={busy}>{tr('Compare statement', 'ប្រៀបធៀបរបាយការណ៍')}</button></form>
     <DataTable heading={[tr('Provider reference', 'ឯកសារយោងអ្នកផ្ដល់សេវា'), tr('Status', 'ស្ថានភាព')]} items={checked.map((entry) => ({ id: entry.provider_reference, values: [entry.provider_reference, statusName(entry.status)] }))} />
-  </section><CourierRemittances /></div>;
+    </div>
+  </details>;
 }
 
 function CourierRemittances() {
   const { lang, tr } = useStore();
   const remittances = useRows<Remittance>('admin/courier-remittances/');
-  const orders = useRows<Order>('orders/?channel=ONLINE');
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState('');
-  const collected = orders.data.filter((order) => order.payment_method === 'COD' && ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(order.payment_status));
-  async function record(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setProblem(''); setBusy(true);
-    const form = event.currentTarget;
-    try {
-      await api('admin/courier-remittances/', { json: Object.fromEntries(new FormData(form)) });
-      form.reset(); await remittances.load();
-    } catch (error) { setProblem((error as Error).message); }
-    finally { setBusy(false); }
-  }
-  return <section className="panel form-stack">
-    <h2>{tr('Courier remittances', 'ការប្រគល់ប្រាក់ពីក្រុមហ៊ុនដឹកជញ្ជូន')}</h2>
+  return <details className="panel payment-fold">
+    <summary>{tr('Recent courier remittances', 'ការប្រគល់ប្រាក់ថ្មីៗពីក្រុមហ៊ុនដឹកជញ្ជូន')}</summary>
     <State loading={remittances.loading} error={remittances.error} empty={!remittances.data.length} />
     <DataTable heading={[tr('Order', 'ការបញ្ជាទិញ'), tr('Reference', 'ឯកសារយោង'), tr('Expected', 'រំពឹងទុក'), tr('Remitted', 'បានប្រគល់'), tr('Discrepancy', 'ភាពខុសគ្នា')]}
       items={remittances.data.map((entry) => ({ id: entry.id, values: [<Link className="subtle-link" to={'/orders/' + entry.order_id}>#{entry.order_id}</Link>, entry.reference, amount(entry.expected_amount, entry.currency, lang), amount(entry.amount, entry.currency, lang), amount(entry.discrepancy, entry.currency, lang)] }))} />
-    <ErrorBox>{problem || orders.error}</ErrorBox>
-    {collected.length > 0 && <form className="inline-form" onSubmit={record}>
-      <Field label={tr('Collected COD order', 'ការបញ្ជាទិញ COD ដែលបានទទួលប្រាក់')}><select name="order_id" required><option value="">—</option>{collected.map((order) => <option value={order.id} key={order.id}>{order.number} · {order.currency}</option>)}</select></Field>
-      <Field label={tr('Courier reference', 'ឯកសារយោងក្រុមហ៊ុនដឹកជញ្ជូន')}><input name="reference" required maxLength={120} /></Field>
-      <Field label={tr('Remitted amount', 'ចំនួនប្រាក់ដែលបានប្រគល់')}><input name="amount" min="0.01" step="0.01" required type="number" /></Field>
-      <button className="button secondary" disabled={busy}>{tr('Record remittance', 'កត់ត្រាការប្រគល់ប្រាក់')}</button>
-    </form>}
-  </section>;
+  </details>;
 }
 
 function CashShifts() {

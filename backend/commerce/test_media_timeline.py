@@ -90,9 +90,9 @@ class TimelineTests(CommerceFixtures, TestCase):
         payload = self.checkout_data(self.variant(2), method="KHQR_MOCK")
         order, _ = checkout(actor=self.customer, data=payload, channel="ONLINE")
         for reference in ("retry-1", "retry-2"):
-            record_mock_payment(order_id=order.pk, actor=self.customer,
+            record_mock_payment(order_id=order.pk, actor=self.owner,
                                 data={"outcome": "TIMEOUT", "event_reference": reference})
-        record_mock_payment(order_id=order.pk, actor=self.customer, data={"outcome": "SUCCESS"})
+        record_mock_payment(order_id=order.pk, actor=self.owner, data={"outcome": "SUCCESS"})
 
         client = APIClient()
         client.force_authenticate(self.customer)

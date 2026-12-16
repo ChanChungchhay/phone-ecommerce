@@ -31,4 +31,6 @@
 .order-notice .subtle-link { justify-content: flex-start; }
 .order-notice > span { display: grid; gap: 2px; }
 .order-status .summary-line > strong { white-space: normal; text-align: end; }
+.refund-entry small { display: block; margin-top: 5px; color: var(--muted); }
+.refund-simulation { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
 .orders-pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

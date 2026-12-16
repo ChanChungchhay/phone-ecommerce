@@ -1,6 +1,7 @@
 import calendar
 import hashlib
 import json
+import secrets
 from collections import Counter
 from datetime import timedelta
 from decimal import ROUND_DOWN, Decimal
@@ -18,9 +19,10 @@ from operations.services import enqueue_order_event, record_cash
 
 from .access import allowed
 from .models import (
-    AuditEvent, DeviceUnit, Order, OrderLine, PaymentAttempt,
-    PaymentEvent, RefundRecord, ReturnRecord, Variant, WarrantyRecord,
+    AuditEvent, CartItem, DeviceUnit, Order, OrderLine, OrderStatusChange, PaymentAttempt,
+    PaymentEvent, PaymentIntent, RefundRecord, ReturnRecord, WarrantyRecord,
 )
+from .pricing import delivery_zone, price_lines, require_expected_total, sellable_variants
 from .stock import Conflict, apply_movement, lock_balances, sale_cost
 
 __all__ = ["Conflict"]  # Conflict lives in commerce.stock; re-exported for existing imports.
@@ -29,11 +31,48 @@ __all__ = ["Conflict"]  # Conflict lives in commerce.stock; re-exported for exis
 ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 PAID_STATES = {"PAID", "PARTIALLY_REFUNDED"}
+# A cancelled order that was paid owes the customer a refund (D-26); the refund workflow settles it.
+REFUNDABLE_STATES = PAID_STATES | {"REFUND_DUE"}
 UNCERTAIN_ATTEMPT_STATES = {"PENDING", "REVIEW"}
+# D-26: customers cancel until staff start processing; staff cancel until dispatch or handover.
+CUSTOMER_CANCELLABLE = {"PENDING", "CONFIRMED"}
+STAFF_CANCELLABLE = {"PENDING", "CONFIRMED", "PROCESSING", "READY_FOR_PICKUP"}
+NUMBER_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford base32: no I, L, O or U to misread.
 
 
 def mock_payments_enabled():
-    return settings.DEBUG and getattr(settings, "ENABLE_MOCK_PAYMENTS", False)
+    return (
+        settings.DEBUG and settings.SMCS_ENVIRONMENT in {"development", "test"}
+        and settings.SMCS_ENABLE_MOCK_PAYMENTS and settings.ENABLE_MOCK_PAYMENTS
+    )
+
+
+# KHQR_MOCK is the development simulator; KHQR is the configured provider (ABA PayWay, D-34). Same rules otherwise.
+KHQR_METHODS = {"KHQR_MOCK", "KHQR"}
+METHOD_PROVIDER = {"KHQR_MOCK": "mock", "KHQR": "payway"}
+
+
+def provider_enabled(provider):
+    if provider == "mock":
+        return mock_payments_enabled()
+    if provider == "payway":
+        from .payway import enabled
+
+        return enabled()
+    return False
+
+
+def khqr_method():
+    """The KHQR choice shoppers see: the real provider when configured, otherwise the simulator in development."""
+    if provider_enabled("payway"):
+        return "KHQR"
+    return "KHQR_MOCK" if mock_payments_enabled() else None
+
+
+def _intent_merchant(payment_method):
+    if payment_method == "KHQR_MOCK":
+        return "SMCS-MOCK"
+    return settings.SMCS_PAYWAY_MERCHANT_ID if payment_method == "KHQR" else ""
 
 
 def _audit(actor, action, order, details=None):
@@ -46,8 +85,51 @@ def _notice(order, event=None):
     enqueue_order_event(order, event or order.status)
 
 
-def _save_order(order, *fields):
+def _actor_type(actor):
+    if actor is None:
+        return OrderStatusChange.Actor.SYSTEM
+    return OrderStatusChange.Actor.CUSTOMER if actor.role == "CUSTOMER" else OrderStatusChange.Actor.STAFF
+
+
+def _record_states(order, actor, reason="", initial=False):
+    """Append one history row per state that changed since the order was loaded (state-machines.md)."""
+    before = {} if initial else getattr(order, "saved_states", {})
+    rows = [
+        OrderStatusChange(
+            order=order, field=field, from_status=before.get(field, ""), to_status=getattr(order, field),
+            actor_type=_actor_type(actor), actor=actor, reason=reason[:240],
+        )
+        for field in Order.TRACKED_STATES
+        if initial or (field in before and before[field] != getattr(order, field))
+    ]
+    OrderStatusChange.objects.bulk_create(rows)
+    order.saved_states = {field: getattr(order, field) for field in Order.TRACKED_STATES}
+
+
+def _save_order(order, *fields, actor=None, reason=""):
     order.save(update_fields=[*fields, "updated_at"])
+    _record_states(order, actor, reason)
+
+
+def _hold_over(order):
+    return order.expires_at is not None and timezone.now() >= order.expires_at
+
+
+def _hold_until(payment_method, now):
+    """How long an unpaid order keeps its stock (D-21, D-22). None means until staff deliver or cancel it."""
+    if payment_method in KHQR_METHODS:
+        return now + timedelta(minutes=settings.SMCS_KHQR_HOLD_MINUTES)
+    # Cash on delivery waits for delivery; pay-at-pickup starts its hold when the order is ready.
+    return None
+
+
+def _order_number(now):
+    """SMCS-YYMMDD-XXXXXX: short enough to read over the phone, random so numbers reveal no sales volume."""
+    for _ in range(5):
+        number = f"SMCS-{timezone.localtime(now):%y%m%d}-{''.join(secrets.choice(NUMBER_ALPHABET) for _ in range(6))}"
+        if not Order.objects.filter(number=number).exists():
+            return number
+    raise Conflict("No order number could be allocated. Retry the same request.")
 
 
 def _request_hash(data):
@@ -116,32 +198,16 @@ def _pos_discount(actor, data, subtotal):
     return discount
 
 
-def _variants_and_price(items, channel, fulfillment, actor, data):
-    variants = Variant.objects.select_related("product").filter(
-        pk__in={item["variant_id"] for item in items}, active=True, product__archived_at__isnull=True,
-    )
-    if channel == "ONLINE":
-        variants = variants.filter(product__published=True)
-    by_id = {variant.pk: variant for variant in variants}
+def _variants_and_price(items, channel, fulfillment, actor, data, zone=None):
+    by_id = sellable_variants((item["variant_id"] for item in items), channel)
     if any(item["variant_id"] not in by_id for item in items):
         raise Conflict("At least one item is unavailable.")
-    currencies = {variant.currency for variant in by_id.values()}
-    if len(currencies) != 1:
-        raise ValidationError({"items": "Use a single currency for each sale."})
-    currency = currencies.pop()
-    subtotal = sum((by_id[item["variant_id"]].price * item["quantity"] for item in items), ZERO)
-    discount = _pos_discount(actor, data, subtotal) if channel == "POS" else ZERO
-    shipping = ZERO
-    if fulfillment == "DELIVERY":
-        shipping = Decimal(str(getattr(settings, "SMCS_DELIVERY_FEES", {}).get(currency, "0.00")))
-    total = subtotal + shipping - discount
-    if data["expected_total"] != total:
-        raise Conflict({
-            "detail": "The order total changed. Confirm the current total and retry.",
-            "total": str(total), "subtotal": str(subtotal), "shipping": str(shipping),
-            "currency": currency, "discount": str(discount),
-        })
-    return by_id, currency, subtotal, shipping, discount, total
+    lines = [(by_id[item["variant_id"]], item["quantity"]) for item in items]
+    quote = price_lines(lines, fulfillment=fulfillment, zone=zone)
+    if channel == "POS":
+        quote = price_lines(lines, fulfillment=fulfillment, discount=_pos_discount(actor, data, quote.subtotal))
+    require_expected_total(quote, data["expected_total"])
+    return by_id, quote
 
 
 def _discount_share(discount, part, total):
@@ -150,12 +216,21 @@ def _discount_share(discount, part, total):
     return (discount * part / total).quantize(CENT, rounding=ROUND_DOWN)
 
 
-def _payment_attempt(order, *, method, provider, status="PENDING", reason=""):
+def _payment_attempt(order, *, method, provider, status="PENDING", reason="", key=None, retry_of=None):
     return PaymentAttempt.objects.create(
         order=order, method=method, status=status, currency=order.currency, amount=order.total,
-        provider=provider, provider_reference=f"{provider}-{uuid4().hex}", reason=reason,
+        provider=provider, provider_reference=_provider_reference(provider), reason=reason,
+        idempotency_key=key, retry_of=retry_of,
         verified_at=timezone.now() if status == "PAID" else None,
     )
+
+
+def _provider_reference(provider):
+    if provider == "payway":
+        from .payway import new_reference
+
+        return new_reference()  # PayWay allows at most 20 characters.
+    return f"{provider}-{uuid4().hex}"
 
 
 def _payment_event(attempt, reference, kind, amount, currency, payload):
@@ -190,8 +265,8 @@ def _warranty(line, unit, start):
 
 
 def _complete(order, actor):
-    if order.payment_status not in PAID_STATES:
-        raise Conflict("Record verified payment before handover.")
+    if order.payment_status not in PAID_STATES or order.refunds.filter(status="PENDING").exists():
+        raise Conflict("Resolve payment and any pending refund before handover.")
     lines = list(OrderLine.objects.filter(order=order).select_related("variant").order_by("variant_id", "pk"))
     balances = _locked_balances(line.variant_id for line in lines)
     fulfilled_at = timezone.now()
@@ -217,13 +292,22 @@ def _complete(order, actor):
     order.status = "COMPLETED"
     order.fulfillment_status = "FULFILLED"
     order.fulfilled_at = fulfilled_at
-    _save_order(order, "status", "payment_status", "fulfillment_status", "fulfilled_at")
+    _save_order(order, "status", "payment_status", "fulfillment_status", "fulfilled_at", actor=actor)
     _audit(actor, "order.fulfill", order)
     _notice(order)
 
 
-@transaction.atomic
 def checkout(*, actor, data, channel):
+    from .payment_jobs import dispatch_order
+
+    order, created = _reserve_checkout(actor=actor, data=data, channel=channel)
+    if created and order.payment_method in KHQR_METHODS:
+        dispatch_order(order)
+    return order, created
+
+
+@transaction.atomic
+def _reserve_checkout(*, actor, data, channel):
     fingerprint = _request_hash(data)
     get_user_model().objects.select_for_update().get(pk=actor.pk)
     existing = Order.objects.filter(actor=actor, channel=channel, idempotency_key=data["idempotency_key"]).first()
@@ -240,10 +324,12 @@ def checkout(*, actor, data, channel):
     payment_method = data["payment_method"]
     if payment_method == "KHQR_MOCK" and not mock_payments_enabled():
         raise ValidationError({"payment_method": "Simulated payment is disabled."})
+    if payment_method == "KHQR" and not provider_enabled("payway"):
+        raise ValidationError({"payment_method": "KHQR payment is not available right now."})
+    zone = delivery_zone(fulfillment, data.get("zone"), payment_method)
     balances = _locked_balances(item["variant_id"] for item in items)
-    variants, currency, subtotal, shipping, discount, total = _variants_and_price(items, channel, fulfillment, actor, data)
-    if max(subtotal, total) > Decimal("999999999999.99"):
-        raise ValidationError({"items": "The total exceeds the maximum order amount."})
+    variants, quote = _variants_and_price(items, channel, fulfillment, actor, data, zone)
+    discount = quote.discount
     quantities = Counter()
     for item in items:
         quantities[item["variant_id"]] += item["quantity"]
@@ -254,22 +340,30 @@ def checkout(*, actor, data, channel):
             raise Conflict(f"Only {available} units of {variants[variant_id].sku} are available.")
 
     now = timezone.now()
-    hold = timedelta(hours=getattr(settings, "SMCS_ORDER_HOLD_HOURS", 48))
     status = "CONFIRMED"
     payment_status = "UNPAID"
-    if payment_method == "KHQR_MOCK":
-        hold = timedelta(minutes=getattr(settings, "SMCS_KHQR_HOLD_MINUTES", 15))
+    if payment_method in KHQR_METHODS:
         status, payment_status = "PENDING", "PENDING"
     order = Order.objects.create(
         channel=channel, customer=actor if channel == "ONLINE" else None, actor=actor,
         status=status, payment_status=payment_status, fulfillment_status="UNFULFILLED",
-        fulfillment_method=fulfillment, payment_method=payment_method, currency=currency,
-        subtotal=subtotal, discount=discount, shipping=shipping, total=total,
-        number=f"SMCS-{uuid4().hex[:16].upper()}",
+        fulfillment_method=fulfillment, payment_method=payment_method, currency=quote.currency,
+        subtotal=quote.subtotal, discount=discount, shipping=quote.shipping, tax=quote.tax, total=quote.total,
+        delivery_zone=zone, delivery_zone_name=zone.name if zone else "",
+        number=_order_number(now),
         pickup_code=uuid4().hex[:10].upper() if fulfillment == "PICKUP" else "",
-        contact={field: data.get(field, "") for field in ("name", "phone", "address")},
-        expires_at=now + hold, idempotency_key=data["idempotency_key"], request_hash=fingerprint,
+        contact={
+            "name": data.get("name", ""), "phone": data.get("phone", ""),
+            "address": data.get("address", "") if fulfillment == "DELIVERY" else "",
+        },
+        expires_at=_hold_until(payment_method, now), idempotency_key=data["idempotency_key"], request_hash=fingerprint,
     )
+    PaymentIntent.objects.create(
+        order=order, reservation_reference=order.number, method=payment_method,
+        amount=order.total, currency=order.currency, merchant=_intent_merchant(payment_method),
+    )
+    _record_states(order, actor, "Order placed", initial=True)
+    subtotal = quote.subtotal
     line_total = allocated_discount = ZERO
     for item in sorted(items, key=lambda item: item["variant_id"]):
         variant = variants[item["variant_id"]]
@@ -284,13 +378,20 @@ def checkout(*, actor, data, channel):
         allocated_discount = cumulative_discount
         _reserve_line(line, item, balances[variant.pk], explicit_units, actor)
     _audit(actor, "order.create", order, {"channel": channel})
+    if channel == "ONLINE":
+        # The bag empties only for what this order took, and only once the order exists (BR-13).
+        ordered = {(item["variant_id"], item.get("unit_id") or 0) for item in items}
+        stale = [line.pk for line in CartItem.objects.filter(cart__user=actor) if (line.variant_id, line.slot) in ordered]
+        CartItem.objects.filter(pk__in=stale).delete()
     if discount:
         _audit(actor, "order.discount", order, {"amount": str(discount), "reason": data["discount_reason"]})
     if payment_method == "CASH":
         _cash_payment(order, actor, data["cash_received"], method="CASH")
         _complete(order, actor)
-    elif payment_method == "KHQR_MOCK":
-        _payment_attempt(order, method=payment_method, provider="mock")
+    elif payment_method in KHQR_METHODS:
+        from .payments import stage_attempt
+
+        stage_attempt(order, "initial")
         _notice(order)
     else:
         _notice(order)
@@ -313,20 +414,25 @@ def _release(order, actor, reason):
         )
 
 
-def _cancel(order, actor, reason):
+def _cancel(order, actor, reason, by_customer=False):
     if order.status == "CANCELLED":
         return
     if order.status in {"COMPLETED", "SHIPPED", "RETURNED"}:
         raise Conflict("Use the returns workflow for an order that has shipped or been handed over.")
-    if order.payment_status in PAID_STATES:
-        raise Conflict("Complete the approved refund before cancelling this paid order.")
+    if by_customer and order.status not in CUSTOMER_CANCELLABLE:
+        raise Conflict("The store has started preparing this order. Contact the store to cancel it.")
+    if order.status not in STAFF_CANCELLABLE:
+        raise Conflict("This order cannot be cancelled from its current state.")
     if PaymentAttempt.objects.filter(order=order, status__in=UNCERTAIN_ATTEMPT_STATES).exists():
         raise Conflict("Resolve the outstanding payment attempt before releasing stock.")
     _release(order, actor, reason)
+    if order.payment_status in PAID_STATES:
+        # D-26: a paid cancellation always creates a refund requirement; stock is released now.
+        order.payment_status = "REFUND_DUE"
     order.status = "CANCELLED"
     order.fulfillment_status = "CANCELLED"
-    _save_order(order, "status", "fulfillment_status", "payment_status")
-    _audit(actor, "order.cancel", order, {"reason": reason})
+    _save_order(order, "status", "fulfillment_status", "payment_status", actor=actor, reason=reason)
+    _audit(actor, "order.cancel", order, {"reason": reason, "refund_due": order.payment_status == "REFUND_DUE"})
     _notice(order)
 
 
@@ -350,7 +456,12 @@ def _advance(order, actor, target):
         _locked_balances(order.lines.filter(variant__track_serial=True).values_list("variant_id", flat=True))
     order.status = status
     order.fulfillment_status = status
-    _save_order(order, "status", "fulfillment_status")
+    fields = ["status", "fulfillment_status"]
+    if status == "READY_FOR_PICKUP" and order.payment_method == "PICKUP" and order.payment_status not in PAID_STATES:
+        # D-22: an unpaid pickup is held for a set time after it is ready, then released.
+        order.expires_at = timezone.now() + timedelta(hours=settings.SMCS_PICKUP_HOLD_HOURS)
+        fields.append("expires_at")
+    _save_order(order, *fields, actor=actor)
     _audit(actor, "order.advance", order, {"status": status})
     _notice(order)
 
@@ -387,10 +498,10 @@ def _collect(order, actor, data):
             raise ValidationError({"evidence": "Enter a documented COD collection reference."})
         attempt = _payment_attempt(order, method="COD", provider="courier", status="PAID")
         _payment_event(attempt, f"cod-{order.number}", "COLLECTION", order.total, order.currency, {
-            "evidence": data["evidence"],
+            "evidence_hash": hashlib.sha256(data["evidence"].encode()).hexdigest(),
         })
         order.payment_status = "PAID"
-    _save_order(order, "payment_status")
+    _save_order(order, "payment_status", actor=actor)
     _audit(actor, "payment.collect", order, {"method": order.payment_method})
     _notice(order, "PAYMENT_PAID")
 
@@ -460,7 +571,7 @@ def _return(order, actor, data):
             if returned_count == expected_count:
                 order.status = "RETURNED"
                 order.fulfillment_status = "RETURNED"
-                _save_order(order, "status", "fulfillment_status")
+                _save_order(order, "status", "fulfillment_status", actor=actor, reason=data["reason"])
                 _notice(order)
     _audit(actor, "order.return", order, {
         "return_id": record.pk, "disposition": record.disposition, "order_status": order.status,
@@ -468,12 +579,20 @@ def _return(order, actor, data):
 
 
 def _refund(order, actor, data):
+    from .payments import digest, stage_refund
+
+    if not (allowed(actor, "refund_orders") and allowed(actor, "manage_returns")):
+        raise PermissionDenied()
+    evidence = digest(data["evidence"]) if data.get("evidence") else ""
     existing = RefundRecord.objects.filter(order=order, reference=data["reference"]).first()
     if existing:
-        if existing.amount != data["amount"] or existing.return_record_id != data.get("return_id"):
+        if (existing.amount != data["amount"] or existing.return_record_id != data.get("return_id")
+                or existing.evidence != evidence):
             raise Conflict("This reference belongs to a different refund request.")
         return
-    if order.payment_status not in PAID_STATES:
+    if order.refunds.filter(status="PENDING").exists():
+        raise Conflict("A refund is still being verified. Reconcile it before making another request.")
+    if order.payment_status not in REFUNDABLE_STATES:
         raise Conflict("Refunds require a verified payment with a remaining balance.")
     returned = None
     delivered_or_returned = order.status in {"COMPLETED", "RETURNED"}
@@ -494,11 +613,11 @@ def _refund(order, actor, data):
         max_return_refund = line.unit_price * returned.quantity - refund_discount
         if refunded_for_return + data["amount"] > max_return_refund:
             raise Conflict("The refund exceeds the eligible returned merchandise amount.")
-    elif order.status in {"SHIPPED", "CANCELLED"}:
-        raise Conflict("This order is ineligible for this refund workflow.")
+    elif order.status != "CANCELLED" or order.payment_status != "REFUND_DUE":
+        raise Conflict("Cancel an unfulfilled order before requesting a refund.")
     elif data.get("return_id"):
         raise ValidationError({"return_id": "A pre-fulfillment refund cannot reference a return."})
-    attempt = PaymentAttempt.objects.filter(order=order, status="PAID").order_by("verified_at", "pk").first()
+    attempt = PaymentAttempt.objects.filter(order=order, status="PAID", verified_at__isnull=False).order_by("verified_at", "pk").first()
     if attempt is None:
         raise Conflict("The verified payment receipt is missing.")
     already_refunded = RefundRecord.objects.filter(attempt=attempt, status="COMPLETED").aggregate(
@@ -509,6 +628,8 @@ def _refund(order, actor, data):
         raise Conflict("The refund exceeds the remaining received amount.")
     if not delivered_or_returned and cumulative != attempt.amount:
         raise Conflict("Use a full refund to resolve a pre-fulfillment cancellation.")
+    if order.currency == "KHR" and data["amount"] % 1:
+        raise ValidationError({"amount": "Enter a whole riel amount."})
     if attempt.provider == "cash":
         record_cash(
             actor, order.pk, data["amount"], order.currency, kind=CashEntry.Kind.REFUND,
@@ -516,18 +637,33 @@ def _refund(order, actor, data):
         )
     elif not data.get("evidence"):
         raise ValidationError({"evidence": "Enter the approved provider or manual refund evidence reference."})
+    if attempt.provider == "payway" and not allowed(actor, "resolve_provider_payments"):
+        # PayWay refunds are manual for now (owner decision, Phase 10): the owner approves each one with bank evidence.
+        raise PermissionDenied("A KHQR refund made outside PayWay needs the owner's approval.")
+    if attempt.provider == "mock":
+        stage_refund(order, attempt, actor, data, returned)
+        return
     refund = RefundRecord.objects.create(
         order=order, attempt=attempt, return_record=returned, amount=data["amount"], currency=order.currency,
-        status="COMPLETED", reference=data["reference"], actor=actor,
+        status="COMPLETED", reference=data["reference"], actor=actor, completed_at=timezone.now(), evidence=evidence,
     )
     order.payment_status = "REFUNDED" if cumulative == attempt.amount else "PARTIALLY_REFUNDED"
-    _save_order(order, "payment_status")
-    _audit(actor, "payment.refund", order, {"refund_id": refund.pk, "evidence": data.get("evidence", "")})
+    _save_order(order, "payment_status", actor=actor, reason=f"Refund {refund.pk}")
+    _audit(actor, "payment.refund", order, {"refund_id": refund.pk, "evidence_hash": evidence})
     _notice(order, f"PAYMENT_{order.payment_status}")
 
 
-@transaction.atomic
 def order_action(*, order_id, actor, action, data):
+    from .payment_jobs import dispatch_order
+
+    order = _apply_action(order_id=order_id, actor=actor, action=action, data=data)
+    if action == "refund" and order.payment_method in KHQR_METHODS:
+        dispatch_order(order)
+    return order
+
+
+@transaction.atomic
+def _apply_action(*, order_id, actor, action, data):
     order = _locked_order(order_id)
     if action == "advance":
         _advance(order, actor, data["target_status"])
@@ -537,7 +673,8 @@ def order_action(*, order_id, actor, action, data):
     elif action == "collect":
         _collect(order, actor, data)
     elif action == "cancel":
-        _cancel(order, actor, data.get("reason") or "Order cancelled")
+        by_customer = not allowed(actor, "cancel_orders")
+        _cancel(order, actor, data.get("reason") or ("Cancelled by the customer" if by_customer else "Order cancelled"), by_customer)
     elif action == "return":
         _return(order, actor, data)
     elif action == "refund":
@@ -545,170 +682,29 @@ def order_action(*, order_id, actor, action, data):
     return order
 
 
-@transaction.atomic
+# Keep the checkout service entry points while the gateway runs outside the stock transaction.
 def record_mock_payment(*, order_id, actor, data):
-    if not mock_payments_enabled():
-        raise ValidationError({"detail": "Simulated payment is disabled."})
-    order = _locked_order(order_id)
-    attempt_query = PaymentAttempt.objects.select_for_update().filter(order=order, provider="mock")
-    if data.get("attempt_id"):
-        attempt_query = attempt_query.filter(pk=data["attempt_id"])
-    attempt = attempt_query.order_by("-pk").first()
-    if attempt is None:
-        raise ValidationError({"order_id": "No simulated payment attempt exists for this order."})
-    amount = data.get("amount", attempt.amount)
-    currency = data.get("currency", attempt.currency)
-    result = data["outcome"]
-    provider_reference = data.get("provider_reference", attempt.provider_reference)
-    merchant = data.get("merchant", "SMCS-MOCK")
-    fingerprint = _request_hash({
-        "outcome": result, "amount": amount, "currency": currency,
-        "provider_reference": provider_reference, "merchant": merchant,
-    })
-    reference = data.get("event_reference") or f"mock-{attempt.pk}-{fingerprint}"
-    previous = PaymentEvent.objects.filter(attempt=attempt, reference=reference).first()
-    if previous:
-        if previous.payload.get("fingerprint") not in {None, fingerprint}:
-            raise Conflict("This event reference belongs to a different payment result.")
-        return order
-    same_receipt = (
-        amount == attempt.amount and currency == attempt.currency
-        and provider_reference == attempt.provider_reference and merchant == "SMCS-MOCK"
-    )
-    if not same_receipt:
-        kind = "MISMATCH"
-        if attempt.status not in {"PAID", "REFUNDED"}:
-            attempt.status = "REVIEW"
-            attempt.reason = "Receipt reference, merchant, currency or amount does not match."
-            attempt.save(update_fields=["status", "reason"])
-    elif attempt.status in {"PAID", "REFUNDED"}:
-        kind = "DUPLICATE"
-    elif result == "SUCCESS" and (
-        order.status == "CANCELLED" or timezone.now() >= order.expires_at
-        or order.payment_status in PAID_STATES or attempt.status in {"FAILED", "EXPIRED"}
-    ):
-        kind = "LATE"
-        attempt.status = "REVIEW"
-        attempt.reason = "Receipt cannot be applied automatically. Reconcile before releasing the reservation."
-        attempt.save(update_fields=["status", "reason"])
-    elif result == "SUCCESS":
-        kind = "SUCCESS"
-        attempt.status = "PAID"
-        attempt.verified_at = timezone.now()
-        attempt.reason = ""
-        attempt.save(update_fields=["status", "verified_at", "reason"])
-        order.payment_status = "PAID"
-        order.status = "CONFIRMED"
-        _save_order(order, "status", "payment_status")
-        _notice(order, "PAYMENT_PAID")
-    elif result == "TIMEOUT":
-        kind = "TIMEOUT"
-        if attempt.status in UNCERTAIN_ATTEMPT_STATES:
-            attempt.status = "REVIEW"
-            attempt.reason = "Payment outcome is uncertain."
-            attempt.save(update_fields=["status", "reason"])
-    else:
-        kind = result
-        captured_late = PaymentEvent.objects.filter(attempt=attempt, kind="LATE").exists()
-        if attempt.status in UNCERTAIN_ATTEMPT_STATES and not captured_late:
-            attempt.status = result
-            attempt.reason = "Simulated provider returned a final unpaid status."
-            attempt.save(update_fields=["status", "reason"])
-            if order.status != "CANCELLED":
-                order.payment_status = result
-                _save_order(order, "payment_status")
-                if result != "EXPIRED" or timezone.now() < order.expires_at:
-                    _notice(order, f"PAYMENT_{result}")
-    _payment_event(attempt, reference, kind, amount, currency, {"simulated": True, "fingerprint": fingerprint})
-    if attempt.status == "REVIEW" and kind in {"LATE", "MISMATCH", "TIMEOUT"}:
-        _notice(order, "PAYMENT_REVIEW")
-    if order.payment_status == "EXPIRED" and order.status != "CANCELLED" and timezone.now() >= order.expires_at:
-        _cancel(order, actor, "Payment attempt expired with a verified unpaid result")
-    _audit(actor, "payment.mock", order, {
-        "attempt_id": attempt.pk, "result": kind, "attempt_status": attempt.status,
-    })
-    return order
+    from .payments import simulate
+
+    return simulate(order_id, actor, data)
 
 
-@transaction.atomic
-def retry_mock_payment(*, order_id, actor):
-    if not mock_payments_enabled():
-        raise ValidationError({"detail": "Simulated payment is disabled."})
-    order = _locked_order(order_id)
-    if order.payment_method != "KHQR_MOCK" or order.status != "PENDING":
-        raise Conflict("This order cannot start another simulated payment attempt.")
-    if timezone.now() >= order.expires_at:
-        raise Conflict("The reservation expired. Ask staff to reconcile the order.")
-    current = PaymentAttempt.objects.filter(order=order, status__in=UNCERTAIN_ATTEMPT_STATES).order_by("-pk").first()
-    if current is not None:
-        return order
-    if order.payment_status not in {"FAILED", "EXPIRED"}:
-        raise Conflict("The previous payment attempt must finish before retrying.")
-    _payment_attempt(order, method="KHQR_MOCK", provider="mock")
-    order.payment_status = "PENDING"
-    _save_order(order, "payment_status")
-    _audit(actor, "payment.retry", order)
-    return order
+def retry_mock_payment(*, order_id, actor, data=None):
+    from .payments import retry
+
+    return retry(order_id, actor, data or {})
 
 
-@transaction.atomic
 def resolve_mock_payment(*, order_id, actor, data):
-    if not mock_payments_enabled():
-        raise ValidationError({"detail": "Simulated payment is disabled."})
-    order = _locked_order(order_id)
-    attempt = PaymentAttempt.objects.filter(pk=data["attempt_id"], order=order, provider="mock").first()
-    if attempt is None:
-        raise ValidationError({"attempt_id": "Select a simulated payment attempt from this order."})
-    reference = f"resolution-{hashlib.sha256(data['reference'].encode()).hexdigest()}"
-    event = PaymentEvent.objects.filter(attempt=attempt, reference=reference).first()
-    if event:
-        if event.payload.get("resolution") != data["resolution"] or event.payload.get("evidence") != data["evidence"]:
-            raise Conflict("This reference belongs to a different payment resolution.")
-        return order
-    if attempt.status != "REVIEW":
-        raise Conflict("This attempt has no unresolved payment exception.")
-    late_receipt = PaymentEvent.objects.filter(attempt=attempt, kind="LATE").order_by("pk").first()
-    refund_required = late_receipt is not None
-    if refund_required != (data["resolution"] == "REFUNDED"):
-        if refund_required:
-            raise Conflict("The verified late receipt requires a documented refund.")
-        raise Conflict("An unpaid exception has no verified receipt to refund.")
-    order_attempts = PaymentAttempt.objects.filter(order=order).exclude(pk=attempt.pk)
-    if refund_required:
-        RefundRecord.objects.create(
-            order=order, attempt=attempt, amount=attempt.amount, currency=attempt.currency,
-            status="COMPLETED", reference=reference, actor=actor,
-        )
-        attempt.status = "REFUNDED"
-        attempt.verified_at = late_receipt.created_at
-    else:
-        attempt.status = "FAILED"
-    attempt.reason = "Resolved by authorized payment review."
-    attempt.save(update_fields=["status", "verified_at", "reason"])
-    _payment_event(
-        attempt, reference, f"RESOLVED_{data['resolution']}", attempt.amount, attempt.currency,
-        {"simulated": True, "resolution": data["resolution"], "evidence": data["evidence"]},
-    )
-    if (
-        order.status != "CANCELLED" and order.payment_status not in PAID_STATES
-        and order.payment_status != "REFUNDED" and not order_attempts.filter(status__in=UNCERTAIN_ATTEMPT_STATES).exists()
-    ):
-        order.payment_status = "REFUNDED" if refund_required else "FAILED"
-        if refund_required or timezone.now() >= order.expires_at:
-            _cancel(order, actor, "Payment exception resolved after reservation")
-        else:
-            _save_order(order, "payment_status")
-    _audit(actor, "payment.resolve_mock", order, {"attempt_id": attempt.pk, "resolution": data["resolution"]})
-    if order.payment_status == "REFUNDED" and refund_required:
-        _notice(order, "PAYMENT_REFUNDED")
-    return order
+    from .payments import resolve
+
+    return resolve(order_id, actor, data)
 
 
 def expired_holds_awaiting_payment():
     """Expired holds the expiry job must not release: a payment attempt is still uncertain.
 
-    These stay reserved until payment review resolves the attempt (resolve_mock_payment
-    today, the provider resolver from Phase 09), which then cancels and releases safely.
+    These stay reserved until a verified final result or an audited resolution.
     """
     return Order.objects.filter(
         expires_at__lte=timezone.now(), status__in=["PENDING", "CONFIRMED", "PROCESSING", "READY_FOR_PICKUP"],
