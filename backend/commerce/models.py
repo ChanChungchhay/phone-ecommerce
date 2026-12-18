@@ -111,6 +111,8 @@ class Variant(models.Model):
 
     product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="variants")
     sku = models.CharField(max_length=80, unique=True)
+    # Phase 11: the printed product barcode (EAN/UPC or the store's own), scanned at the POS. Null when none.
+    barcode = models.CharField(max_length=64, unique=True, null=True, blank=True)
     name = models.CharField(max_length=160)
     storage = models.CharField(max_length=40, blank=True)
     ram = models.CharField(max_length=40, blank=True)

@@ -2,7 +2,7 @@
 
 **Phase:** 00 — Business analysis
 **Source:** BRD BR-02 role table, BR-05, BR-17–28
-**Status:** Proposed defaults. The owner has not approved this matrix (BRD section 02 acceptance requires approval). Thresholds marked *proposed* come from [decision-register.md](decision-register.md) D-06 and D-07.
+**Status:** Proposed defaults. The owner has not approved this matrix (BRD section 02 acceptance requires approval). Thresholds marked *proposed* come from [decision-register.md](decision-register.md) D-06; the D-07 discount limits are approved (note 3).
 
 ## 1 Stakeholder map
 
@@ -112,7 +112,7 @@ Notes:
 
 1. Manager approval up to the delegated threshold (D-06 proposed: refunds up to USD 100 equivalent per order; adjustments of quantity-tracked items only). Serialized-unit adjustments and anything above threshold need the owner.
 2. Cashier allocates a unit by scanning its identifier. The POS confirms the match and displays a masked identifier. Full identifier display is limited to the unit in the current transaction.
-3. Discount limits from D-07 (proposed: cashier 0% without approval; manager up to 10% per line; owner unlimited). Every discount needs a reason and is audited.
+3. Discount limits from D-07, approved 16 December 2026 with a change: cashier none; manager up to 10% of the sale subtotal; owner unlimited. Every discount needs a reason and is audited.
 4. Cashier sees orders relevant to a pickup look-up; stock keeper sees orders in the fulfillment queue. Neither gets bulk customer browsing.
 5. Customer may cancel own order before Processing; cashier may cancel a POS order before completion. Paid cancellations always create a refund requirement (BR-20).
 6. Cashier pays out an already-approved cash refund from their open shift; the payout is recorded as a cash movement.

@@ -28,6 +28,7 @@ import './discovery.css';
 
 const POS = lazy(() => import('./pos').then((module) => ({ default: module.POS })));
 const Admin = lazy(() => import('./admin').then((module) => ({ default: module.Admin })));
+const Receipt = lazy(() => import('./receipt').then((module) => ({ default: module.ReceiptPage })));
 
 function StaffRoute({ children }: { children: ReactNode }) {
   const { tr } = useStore();
@@ -65,6 +66,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="reset-password" element={<PasswordReset />} />
             <Route path="staff/sign-in" element={<StaffSignIn />} />
             <Route path="orders/:id" element={<OrderDetail />} />
+            <Route path="orders/:id/receipt" element={<StaffRoute><Receipt /></StaffRoute>} />
             <Route path="support" element={<Support />} />
             <Route path="pos" element={<StaffRoute><POS /></StaffRoute>} />
             <Route path="admin" element={<StaffRoute><Admin /></StaffRoute>} />

@@ -24,13 +24,18 @@ describe('has', () => {
 describe('adminSections', () => {
   it('shows an owner every section in sidebar order', () => {
     expect(adminSections(staff('OWNER')).map((section) => section.value)).toEqual([
-      'overview', 'orders', 'payments', 'shifts', 'reports', 'inventory', 'catalog', 'purchases', 'notifications', 'delivery', 'currency', 'audit', 'staff',
+      'overview', 'orders', 'payments', 'shifts', 'reports', 'inventory', 'catalog', 'purchases', 'notifications', 'delivery', 'currency', 'store', 'audit', 'staff',
     ]);
   });
   it('hides reports unless the person may also see cost', () => {
     const values = adminSections(staff('MANAGER', { view_reports: true, see_cost: false, view_orders: true })).map((section) => section.value);
     expect(values).toContain('orders');
     expect(values).not.toContain('reports');
+  });
+  it('keeps store details and registers for the owner (Phase 11)', () => {
+    const manager = adminSections(staff('MANAGER', { manage_payments: true, manage_store: false })).map((section) => section.value);
+    expect(manager).toContain('shifts');
+    expect(manager.includes('store')).toBe(false);
   });
   it('gives a customer no sections', () => {
     expect(adminSections(staff('CUSTOMER', {}))).toEqual([]);

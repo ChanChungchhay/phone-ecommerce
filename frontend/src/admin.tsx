@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowUpRight, BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, CreditCard, Download, LayoutDashboard, MapPinned, PackageSearch, Printer, Search, ShieldCheck, Truck, UserPlus, Users, Wallet } from 'lucide-react';
+import { ArrowUpRight, BarChart3, Bell, Boxes, CircleDollarSign, ClipboardList, CreditCard, Download, LayoutDashboard, MapPinned, PackageSearch, Printer, Search, ShieldCheck, Store, Truck, UserPlus, Users, Wallet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PasswordField } from './auth';
-import { amount, api, listAll, statusName, type Order, type Shift } from './api';
+import { amount, api, listAll, statusName, type Order } from './api';
 import { OrderTable } from './customer';
 import { NotificationDeliveries } from './notificationDeliveries';
 import { CatalogAdmin } from './catalogAdmin';
@@ -10,6 +10,7 @@ import { ExchangeRates } from './exchangeRates';
 import { DeliveryZones } from './deliveryZones';
 import { PaymentAdmin } from './paymentAdmin';
 import { InventoryAdmin, PurchasingAdmin } from './inventoryAdmin';
+import { CashShiftReview, StoreSettings } from './storeSettings';
 import { adminSections, has, type AdminGroup } from './access';
 import { Overview } from './dashboard';
 import { StaffGate } from './pos';
@@ -55,7 +56,7 @@ export function Admin() {
 const sectionIcons: Record<string, ReactNode> = {
   overview: <LayoutDashboard size={18} />, orders: <ClipboardList size={18} />, payments: <CreditCard size={18} />, shifts: <Wallet size={18} />,
   reports: <BarChart3 size={18} />, inventory: <Boxes size={18} />, catalog: <PackageSearch size={18} />, purchases: <Truck size={18} />,
-  notifications: <Bell size={18} />, delivery: <MapPinned size={18} />, currency: <CircleDollarSign size={18} />, audit: <ShieldCheck size={18} />, staff: <Users size={18} />,
+  notifications: <Bell size={18} />, delivery: <MapPinned size={18} />, store: <Store size={18} />, currency: <CircleDollarSign size={18} />, audit: <ShieldCheck size={18} />, staff: <Users size={18} />,
 };
 
 function Workspace() {
@@ -64,7 +65,7 @@ function Workspace() {
   const sections = adminSections(user);
   const screens: Record<string, ReactNode> = {
     overview: <Overview />, orders: <Orders />, inventory: <InventoryAdmin />, catalog: <CatalogAdmin />, purchases: <PurchasingAdmin />, reports: <Reports />,
-    payments: <PaymentAdmin today={businessDate()}><StatementComparison /><CourierRemittances /></PaymentAdmin>, notifications: <NotificationDeliveries />, delivery: <DeliveryZones />, currency: <ExchangeRates />, shifts: <CashShifts />, audit: <Audit />, staff: <StaffMembers />,
+    payments: <PaymentAdmin today={businessDate()}><StatementComparison /><CourierRemittances /></PaymentAdmin>, notifications: <NotificationDeliveries />, delivery: <DeliveryZones />, currency: <ExchangeRates />, shifts: <CashShiftReview />, store: <StoreSettings />, audit: <Audit />, staff: <StaffMembers />,
   };
   const groups: { value: AdminGroup; name?: string }[] = [
     { value: 'overview' }, { value: 'sales', name: tr('Sales', 'ការលក់') },
@@ -193,25 +194,6 @@ function CourierRemittances() {
     <DataTable heading={[tr('Order', 'ការបញ្ជាទិញ'), tr('Reference', 'ឯកសារយោង'), tr('Expected', 'រំពឹងទុក'), tr('Remitted', 'បានប្រគល់'), tr('Discrepancy', 'ភាពខុសគ្នា')]}
       items={remittances.data.map((entry) => ({ id: entry.id, values: [<Link className="subtle-link" to={'/orders/' + entry.order_id}>#{entry.order_id}</Link>, entry.reference, amount(entry.expected_amount, entry.currency, lang), amount(entry.amount, entry.currency, lang), amount(entry.discrepancy, entry.currency, lang)] }))} />
   </details>;
-}
-
-function CashShifts() {
-  const { tr, lang } = useStore();
-  const shifts = useRows<Shift>('admin/cash-shifts/');
-  const [problem, setProblem] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function review(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setProblem(''); setBusy(true);
-    try { await api('admin/cash-shifts/', { json: Object.fromEntries(new FormData(event.currentTarget)) }); await shifts.load(); }
-    catch (error) { setProblem((error as Error).message); }
-    finally { setBusy(false); }
-  }
-  return <section className="panel form-stack"><h2>{tr('Cash shift review', 'ពិនិត្យវេនសាច់ប្រាក់')}</h2><State loading={shifts.loading} error={shifts.error} empty={!shifts.data.length} />
-    <DataTable heading={[tr('Register', 'ម៉ាស៊ីនគិតលុយ'), tr('Closed', 'បានបិទ'), tr('Expected count', 'ចំនួនដែលរំពឹង'), tr('Actual count', 'ចំនួនពិត'), tr('Discrepancy', 'ភាពខុសគ្នា'), tr('Reviewed', 'បានពិនិត្យ')]}
-      items={shifts.data.filter((shift) => shift.closed_at).map((shift) => ({ id: shift.id, values: [shift.register, new Date(shift.closed_at!).toLocaleString(), amount(shift.expected_count || '0', shift.currency, lang), amount(shift.closing_count || '0', shift.currency, lang), amount(shift.discrepancy || '0', shift.currency, lang), shift.review_note || '—'] }))} />
-    <ErrorBox>{problem}</ErrorBox>
-    {shifts.data.some((shift) => shift.closed_at && !shift.reviewed_at) && <form className="inline-form" onSubmit={review}><Field label={tr('Shift', 'វេន')}><select name="shift_id" required><option value="">—</option>{shifts.data.filter((shift) => shift.closed_at && !shift.reviewed_at).map((shift) => <option key={shift.id} value={shift.id}>{shift.register} #{shift.id}</option>)}</select></Field><Field label={tr('Review note', 'កំណត់ត្រា')}><input name="note" required /></Field><button className="button secondary" disabled={busy}>{tr('Record review', 'កត់ត្រាការពិនិត្យ')}</button></form>}
-  </section>;
 }
 
 const staffRoles = ['MANAGER', 'CASHIER', 'STOCK_KEEPER'];

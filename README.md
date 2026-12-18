@@ -42,7 +42,15 @@ The demo accounts use the password `SmcsDemo2026!`. Use synthetic data in this e
 1. Add a seeded product to the bag, sign in as `customer` and place a pickup order. Keep the order's pickup reference.
 2. Open POS as `cashier` in a separate browser profile. Open a USD cash shift before accepting cash.
 3. Move the existing pickup order through preparation, collect cash with the pickup reference and complete handover. Use the order receipt to print or reprint.
-4. Check shared availability and reporting as `owner`. Close the cash shift with a counted amount and review the discrepancy from the operations API.
+4. Check shared availability and reporting as `owner`. Close the cash shift with a counted amount and sign off any difference in **Admin → Cash shifts**.
+
+### Sell at the till
+
+1. Sign in as `cashier` and open [POS](http://127.0.0.1:5173/pos). Pick **Front counter** and enter the opening float.
+2. Scan a barcode or type a SKU, serial number or IMEI, then press Enter. A barcode scanner works anywhere on the page. Phones ask for the exact device. Press **?** for the keyboard shortcuts.
+3. Press F4, enter the cash received and press F9. The till shows the change and links the printable receipt. For **KHQR demo**, the till shows the QR and waits. Simulate the result in **Admin → Payments**, then hand the items over.
+4. Press F6 to collect and hand over an online pickup order by its pickup reference.
+5. Close the shift under **Cash drawer**. Sign in as `owner` to sign off the difference in **Admin → Cash shifts** and to edit registers and receipt details in **Admin → Store & registers**.
 
 ### Try a simulated KHQR payment
 
@@ -104,7 +112,7 @@ Run the backend test suite with `DB_ENGINE=mysql` to exercise InnoDB locking and
 
 | Topic | Development behavior and pending business decision |
 | --- | --- |
-| Location | One connected store. Confirm registers, staff and shift policies. |
+| Location | One connected store. Registers are set in Admin; the shift and discount rules (D-07, D-08) are approved. Confirm staff and further registers. |
 | Catalog | Synthetic phone and accessory data, with inventory balances shared by the channels. Replace with approved products, images and device inspection records. |
 | Identity | SMCS is the working name. Demo visuals are generated illustrations. Approve the brand and production assets. |
 | Checkout | Customer account required. Delivery fees and hold periods use provisional defaults. Approve delivery zones, fees, COD rules and guest checkout. |

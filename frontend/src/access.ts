@@ -26,6 +26,7 @@ export function adminSections(user: User | null): AdminSection[] {
     { value: 'notifications', en: 'Notifications', km: 'ការជូនដំណឹង', group: 'system', visible: has(user, 'manage_notifications') },
     { value: 'delivery', en: 'Delivery areas', km: 'តំបន់ដឹកជញ្ជូន', group: 'system', visible: has(user, 'manage_delivery') },
     { value: 'currency', en: 'Exchange rate', km: 'អត្រាប្តូរប្រាក់', group: 'system', visible: has(user, 'manage_exchange_rate') },
+    { value: 'store', en: 'Store & registers', km: 'ហាង និងម៉ាស៊ីនគិតលុយ', group: 'system', visible: has(user, 'manage_store') },
     { value: 'audit', en: 'Audit', km: 'សវនកម្ម', group: 'system', visible: has(user, 'read_audit') },
     { value: 'staff', en: 'Staff', km: 'បុគ្គលិក', group: 'system', visible: has(user, 'manage_roles') },
   ];

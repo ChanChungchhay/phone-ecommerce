@@ -3,6 +3,7 @@ export type Session = { user: User };
 export type Variant = {
   id: number; sku: string; price: string; color: string; storage: string; ram: string; available: number;
   condition: string; currency?: string; warranty_months?: number; warranty_terms?: string; track_serial?: boolean; product?: number; name?: string;
+  barcode?: string | null;
 };
 export type Product = {
   id: number; slug: string; name: string; title: string; title_km?: string; description?: string; description_km?: string;
@@ -35,7 +36,7 @@ export type StatusChange = { id: number; field: string; from_status: string; to_
 export type PaymentHandoff = { attempt_id: number; has_qr_image: boolean; deeplink: string; expires_at: string; sandbox: boolean };
 export type Order = {
   server_time?: string; mock_enabled?: boolean; can_retry_payment?: boolean;
-  payment_handoff?: PaymentHandoff | null; khqr_enabled?: boolean; payment_sandbox?: boolean;
+  payment_handoff?: PaymentHandoff | null; khqr_enabled?: boolean; payment_sandbox?: boolean; amount_due?: string;
   id: number; number: string; status: string; payment_status: string; fulfillment_status: string; payment_method?: string;
   currency: string; total: string; subtotal?: string; shipping?: string; tax?: string; delivery_zone_name?: string; can_cancel?: boolean; contact?: { name?: string; phone?: string; address?: string }; sales_channel?: string; channel?: string; discount?: string; fulfillment_method?: string; pickup_code?: string; receipt_number?: string; expires_at?: string;
   created_at: string; updated_at?: string; items?: { id: number; sku: string; name?: string; variant_name?: string; product_name?: string; quantity: number; price?: string; unit_price?: string; subtotal?: string; warranty_end?: string; warranty?: { id: number; starts_at: string; ends_at: string; terms: string }[]; units?: { id: number; serial: string; status: string }[] }[];
@@ -44,7 +45,34 @@ export type Order = {
   refunds?: { id: number; return_id?: number; amount: string; reference: string; status: string }[];
 };
 export type OrderTimelineEvent = { id: string; event: string; occurred_at: string };
-export type Shift = { id: number; register: string; currency: string; opening_float: string; closing_count?: string; expected_count?: string; discrepancy?: string; opened_at: string; closed_at?: string; reviewed_at?: string; review_note?: string };
+export type Shift = {
+  id: number; register: string; register_id?: number | null; cashier?: string; currency: string; opening_float: string; closing_count?: string;
+  expected_count?: string; discrepancy?: string; opened_at: string; closed_at?: string; reviewed_at?: string; review_note?: string;
+  /** D-08: '' no difference, MANAGER or OWNER review. */
+  review_level?: '' | 'MANAGER' | 'OWNER'; needs_review?: boolean;
+};
+export type Register = { id: number; name: string; currency: 'USD' | 'KHR'; active: boolean };
+export type CashMovement = { id: number; kind: 'PAID_IN' | 'PAID_OUT'; amount: string; reason: string; created_at: string };
+/** The open shift's running cash position: what the drawer should hold now. */
+export type Drawer = {
+  sales: string; refunds: string; paid_in: string; paid_out: string; expected: string; sale_count: number;
+  owner_review_above: string | null; movements: CashMovement[];
+};
+export type ShiftListing = {
+  current: Shift | null; drawer: Drawer | null; recent: Shift[]; registers: Register[]; busy_registers: number[];
+  discount: { allowed: boolean; unlimited: boolean; rate: string };
+};
+/** A scanned or typed code resolved by the server (SKU, barcode, serial number or IMEI). */
+export type LookupResult = { product: Product; variant_id: number; unit: { id: number; serial: string; status: string } | null; sellable: boolean; reason: string };
+export type StoreProfile = { name: string; address: string; phone: string; receipt_note: string; updated_at?: string };
+export type ReceiptDocument = {
+  number: string; issued_at: string; order_id: number; order_number: string; channel: string; status: string; fulfillment_method: string;
+  currency: string; subtotal: string; discount: string; shipping: string; tax: string; total: string; customer_name: string; served_by: string;
+  store: Omit<StoreProfile, 'updated_at'>;
+  lines: { name: string; sku: string; quantity: number; unit_price: string; discount: string; total: string; warranty_months: number; warranty_ends: string | null; devices: string[] }[];
+  payments: { method: string; amount: string; currency: string; verified_at: string; cash_received: string | null; change: string | null; reference: string }[];
+  refunds: { amount: string; currency: string; created_at: string }[];
+};
 
 const prefix = '/api/v1/';
 // Sign-in uses an HttpOnly session cookie (ADR-0003): page scripts never see a sign-in secret.

@@ -295,6 +295,28 @@ Added in Phase 10. Off unless `SMCS_PAYWAY_ENABLED` and its settings are valid; 
 
 Customer routes are registered only where the simulator or PayWay can be switched on, so staging and production without PayWay still expose none of them.
 
+## Phase 11 POS, cash register and receipt API
+
+Added in Phase 11. Paths are relative to `/api/v1/`. Writes use the session and CSRF header. Money values are decimal strings in the register or order currency; riel amounts must be whole. A cashier has `create_pos` and `fulfill_orders`; `manage_store` and `review_cash_escalations` belong to the owner, who may delegate them.
+
+| Route | Access and contract |
+| --- | --- |
+| `GET pos/shifts/` | `create_pos`. Returns `current` (this cashier's open shift or `null`), `drawer` (`sales`, `refunds`, `paid_in`, `paid_out`, `expected`, `sale_count`, `owner_review_above`, `movements`), `recent` closed shifts, `registers`, `busy_registers` and `discount` (`allowed`, `unlimited`, `rate`, D-07). |
+| `POST pos/shifts/` | Open with `register_id` and `opening_float`. 400 when this cashier or that register already has an open shift, or the register is switched off. Close with `{"action": "close", "closing_count": "…"}`. The shift returns with `expected_count`, `discrepancy`, `review_level` (`""`, `MANAGER` or `OWNER`, D-08) and `needs_review`. |
+| `POST pos/cash-movements/` | `create_pos` with an open shift. Send `kind` (`PAID_IN` or `PAID_OUT`), `amount`, `reason` and `idempotency_key` (8–120 characters). 201 on creation, 200 for an identical retry, 400 when the same key has another body or a paid-out exceeds the drawer. |
+| `POST pos/lookup/` | `create_pos`. Send `code`: a SKU (any case), barcode, serial number or IMEI. Returns `product`, `variant_id`, `unit` (for a device), `sellable` and `reason`. 404 when nothing matches. POST keeps device identifiers out of URLs and logs. Throttled per account. |
+| `POST pos/sales/` | `create_pos` with an open shift in the sale currency. Send `items` (`variant_id`, `quantity`, `unit_id` for a device), `expected_total`, `idempotency_key`, `payment_method` (`CASH`, `KHQR` or `KHQR_MOCK`), `cash_received` for cash, and optional `discount` with `discount_reason`, `name` and `phone`. Cash completes the order, payment, stock movement and receipt in one transaction. KHQR reserves the stock and waits for verification. 201 on creation; the same key and body return the original sale with 200. 400 for short tender, a shift in another currency, a discount without a reason or above the limit; 403 when a cashier sends a discount; 409 for a reserved, damaged or already sold unit. Nothing is saved when a sale is refused. |
+| `GET pos/sales/open/` | `create_pos`. This cashier's POS orders waiting for payment or handover, up to 20, to resume after a lost connection. |
+| `POST orders/{id}/payments/cancel/` | The originating cashier or payment staff. Cancels an unpaid POS KHQR sale: SMCS closes the QR and asks the provider once, then releases the hold. 409 when the payment was verified or is under review, or the provider does not answer (the items stay reserved). Registered only where KHQR can run. |
+| `POST pos/pickup/` | `fulfill_orders`. Send `pickup_code`. Returns the online pickup order with `amount_due`. Collect with `orders/{id}/actions/` `action=collect` and hand over with `action=fulfill` and the `pickup_code`. Pickup never creates a POS sale. Throttled per account. |
+| `GET orders/{id}/receipt/` | The order's customer or authorized staff. The receipt as issued: `number`, `issued_at`, `store`, `lines` with masked devices and warranty, totals, `payments` with `cash_received` and `change`, and `refunds`. 409 before a payment is verified. Reprints never change the order or the receipt. |
+| `GET admin/cash-shifts/` | `manage_payments`. Closed shifts with review levels, open shifts and `can_review_owner_level`. |
+| `POST admin/cash-shifts/` | `manage_payments` for a manager-level review; `review_cash_escalations` for an owner-level one. Send `shift_id` and `note`. 204. |
+| `GET`/`POST admin/registers/`, `PATCH admin/registers/{id}/` | `manage_store`. A register has a unique `name`, a `currency` and `active`. Its currency cannot change once it has shifts, and it cannot be switched off while a shift is open. |
+| `GET`/`PUT admin/store-profile/` | `manage_store`. Store `name`, `address`, `phone` and `receipt_note` printed on new receipts. |
+
+Order detail adds `amount_due` and `receipt_number`. Admin variants accept an optional unique `barcode` (letters, digits and hyphens, stored in upper case; blank means none).
+
 ## Generated client
 
 The frontend packages use a TypeScript client generated from the OpenAPI document (`frontend/packages/api-client`). Generated code is not edited by hand; regenerating it is part of the contract-change checklist.

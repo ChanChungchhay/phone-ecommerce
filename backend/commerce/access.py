@@ -17,6 +17,8 @@ CAPABILITIES = set.union(set(), *ROLE_CAPABILITIES.values()) | {
     "manage_roles", "read_audit", "manage_exchange_rate", "manage_delivery",
     # Phase 10: settle a real provider payment outside the provider (manual unpaid, manual refund) with bank evidence.
     "resolve_provider_payments",
+    # Phase 11: registers and receipt details; cash differences above the D-08 limit; POS discounts above D-07's.
+    "manage_store", "review_cash_escalations", "discount_pos_unlimited",
 }
 
 

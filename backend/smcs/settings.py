@@ -74,6 +74,8 @@ SMCS_PAYWAY_CALLBACK_SECRET = os.environ.get("SMCS_PAYWAY_CALLBACK_SECRET", "").
 SMCS_PAYWAY_TIMEOUT_SECONDS = env_positive_int("SMCS_PAYWAY_TIMEOUT_SECONDS", "10")
 # Delivery fees live on delivery zones (D-23), which the owner edits in Admin > Delivery.
 SMCS_POS_DISCOUNT_RATE = env_decimal("SMCS_POS_DISCOUNT_RATE", "0.10", "0.0001", Decimal("1"))
+# D-08: a closing count that differs by more than this (USD, or its riel value at the current rate) goes to the owner.
+SMCS_CASH_OWNER_REVIEW_USD = env_decimal("SMCS_CASH_OWNER_REVIEW_USD", "5.00", "0.01", Decimal("100000"))
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -160,7 +162,7 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.UserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {"anon": "1200/hour", "user": "3600/hour", "identity": "30/hour", "payment_callback": "120/minute",
-                                "payment_check": "20/minute"},
+                                "payment_check": "20/minute", "pos_lookup": "240/minute", "pickup_lookup": "30/minute"},
     "NUM_PROXIES": 1 if env_flag("DJANGO_TRUST_CLIENT_PROXY") else 0,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
@@ -181,6 +183,8 @@ SPECTACULAR_SETTINGS = {
         "OnlineCheckoutPaymentMethodEnum": "commerce.commerce_views.ONLINE_PAYMENT_METHODS",
         "RoleEnum": "commerce.models.User.Role",
         "StaffRole": "commerce.account_views.STAFF_ROLE_CHOICES",
+        # Phase 11: cash paid into or out of the drawer is a third "kind" choice set.
+        "CashMovementKind": "operations.models.CashMovement.Kind",
     },
 }
 

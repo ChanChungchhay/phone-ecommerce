@@ -9,6 +9,17 @@ Development runs the **simulator** (KHQR demo). Phase 10 adds **ABA PayWay KHQR*
 - Run the worker continuously: `.\.venv\Scripts\python.exe backend\manage.py reconcile_payments --watch 15`, plus `expire_smcs_orders` every minute. At hold end the worker closes the QR before its final check.
 - Only the owner (capability `resolve_provider_payments`) can settle a KHQR review or record a KHQR refund. PayWay refunds are made in the PayWay merchant portal or at the bank, then recorded in SMCS with their reference. A screenshot alone is never evidence.
 
+## Cash shifts and the register (Phase 11)
+
+- **Set up.** The owner adds registers in **Admin → Store & registers**. Each register has a name and one currency. A register that has held shifts keeps its currency, so add a new register for the other currency. The same screen holds the store name, address, phone and receipt footer. New receipts copy those details when they are issued, so editing them never changes an earlier receipt.
+- **Open.** The cashier picks a free register in **POS** and enters the counted opening float. Each register and each cashier can have only one open shift (D-08). Cash sales, cash refunds and pickup collections go to that shift in its currency. The till accepts no tender in another currency and no split payment (D-14).
+- **Paid in and paid out.** Record cash put in or taken out of the drawer, such as bank change or cleaning supplies, under **Cash drawer → Paid in / out** with a reason. A paid-out cannot exceed the cash in the drawer. A retry after a lost response is recorded once.
+- **Close.** Count the drawer and enter the amount. Expected cash = opening float + cash sales − cash refunds + paid in − paid out. The close form shows who must review the difference before you submit. Any difference goes to a manager. A difference above USD 5 goes to the owner (`SMCS_CASH_OWNER_REVIEW_USD`). For a riel register the limit is converted at the current rate. With no rate set, the owner reviews every difference.
+- **Review.** In **Admin → Cash shifts**, the reviewer signs off a closed shift with a note. Only the owner, or someone given `review_cash_escalations`, can sign off an owner-level difference. Sign-off is a record only. It never changes the count, the sales or the stock.
+- **Discounts (D-07).** A cashier cannot give a discount. A manager can give up to 10% of the sale (`SMCS_POS_DISCOUNT_RATE`). The owner can give any amount. Each discount needs a reason and is audited.
+- **Lost connection.** If the till loses the API during a sale, it shows **Sale not confirmed yet** and locks the cart. Keep the cash and the items. **Check again** resends the same sale with the same key, so it is recorded once. Discard the sale only after checking **Admin → Orders**. While the browser is offline the till sells nothing.
+- **QR at the till.** A KHQR sale reserves the items until the payment is verified. **Serve someone else** parks it under **Unfinished sales**. **Customer left · cancel** closes the QR, asks the provider once, and releases the items only if it is unpaid.
+
 ## Exercise the workflow
 
 1. Start the [development servers](../README.md#run-locally-on-windows). Sign in as `customer`, choose KHQR demo and submit the checkout once.
@@ -43,7 +54,7 @@ Use the Asia/Phnom_Penh date. Compare each currency separately. Check the follow
 1. Match provider references to the statement. Investigate missing entries, amount differences and charges recorded on another business day. Record each verified gateway receipt or completed refund once, with its statement reference, date, currency, amount and evidence. A variance opens a discrepancy for review. One line per receipt or refund is supported.
 2. Compare captured amounts less completed refunds with incoming settlements less statement refunds. The displayed difference is the statement net minus the system net. Review late and duplicate charges even when the net happens to match. Settlement timing can move entries between days.
 3. Match COD collections to courier remittances. A collection reference is required before remittance. Record the remittance once in either the payment detail or the courier form. Collection and remittance are separate events.
-4. Check cash at the register using the closing count and expected balance, including the opening float. Review discrepancies by shift. Do not add the opening float to sales.
+4. Check cash at the register using the closing count and expected balance, including the opening float and any paid in or paid out. Sign off each difference in **Admin → Cash shifts**. Do not add the opening float to sales.
 5. Record evidence for resolved discrepancies. Escalate unresolved cases to the owner. A financial correction never creates a second order or changes the original stock movements.
 
 ## Run the worker

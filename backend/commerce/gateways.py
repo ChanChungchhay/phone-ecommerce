@@ -162,6 +162,26 @@ class MockGateway:
             raise GatewayError("Transaction reference was already used for a different request.")
         return self._receipt(row, row.status, row.event_id)
 
+    def close_payment(self, reference: str) -> bool:
+        """Stop a pending simulated QR taking money, as a till does when the shopper leaves (Phase 11).
+
+        Only an explicit cancel calls this; capabilities.closes stays False, so the hold-end path is unchanged.
+        Returns False when the simulator never created the transaction.
+        """
+        _enabled()
+        with transaction.atomic():
+            try:
+                row = _lookup(reference, lock=True)
+            except GatewayError:
+                return False
+            if row.status == "PENDING":
+                outcomes = row.events.setdefault("outcomes", {row.event_id: row.status})
+                row.status, row.event_id = "EXPIRED", _digest(f"{reference}:EXPIRED:closed")
+                outcomes[row.event_id] = "EXPIRED"
+                row.events["last"] = row.event_id
+                row.save(update_fields=["status", "event_id", "events"])
+        return True
+
     def verify_status(self, reference: str, expected: tuple[Decimal, str] | None = None) -> PaymentResult:
         _enabled()
         row = _lookup(reference)

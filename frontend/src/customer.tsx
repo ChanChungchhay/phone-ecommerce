@@ -401,7 +401,8 @@ function OrderPage({ id }: { id: string }) {
   return <section className="wrap page">
     <PageTitle actions={user && (order || loadError) && <div className="button-row print-action">
       <button type="button" className="button secondary" disabled={busy || checking} onClick={() => setReadVersion((current) => current + 1)}><RefreshCw size={17} />{checking ? tr('Checking…', 'កំពុងពិនិត្យ…') : tr('Refresh status', 'ធ្វើបច្ចុប្បន្នភាពស្ថានភាព')}</button>
-      {order && <button type="button" className="button secondary" onClick={() => window.print()}><Printer size={18} />{tr('Print', 'បោះពុម្ព')}</button>}
+      {order?.receipt_number ? <Link className="button secondary" to={'/orders/' + order.id + '/receipt'}><Printer size={18} />{tr('Receipt', 'បង្កាន់ដៃ')}</Link>
+        : order && <button type="button" className="button secondary" onClick={() => window.print()}><Printer size={18} />{tr('Print', 'បោះពុម្ព')}</button>}
     </div>}>{order ? order.number : tr('Order', 'ការបញ្ជាទិញ')}</PageTitle>
     {order && !khqrPayment && justPlaced && order.channel === 'ONLINE' && order.status !== 'CANCELLED' && <div className={'notice-panel print-action' + (order.payment_status === 'PAID' ? ' is-good' : '')} role="status">
       <p><strong>{order.status === 'PENDING' ? tr('Order received, waiting for payment.', 'បានទទួលការបញ្ជាទិញ កំពុងរង់ចាំការទូទាត់។') : tr('Order placed. Thank you!', 'បានបញ្ជាទិញ។ សូមអរគុណ!')}</strong>{' '}

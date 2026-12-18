@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ObjectDoesNotExist
 from django.db.models import Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
@@ -81,7 +82,8 @@ class OnlineCheckoutSerializer(CheckoutSerializer):
 
 
 class POSCheckoutSerializer(CheckoutSerializer):
-    payment_method = serializers.ChoiceField(choices=["CASH", "KHQR_MOCK"])
+    # KHQR is the configured provider (ABA PayWay, Phase 10), KHQR_MOCK the simulator; the service refuses a disabled one.
+    payment_method = serializers.ChoiceField(choices=["CASH", "KHQR", "KHQR_MOCK"])
     cash_received = _money(required=False, min_value=Decimal("0"))
     discount = _money(required=False, min_value=Decimal("0"))
     discount_reason = serializers.CharField(max_length=240, required=False)
@@ -89,7 +91,7 @@ class POSCheckoutSerializer(CheckoutSerializer):
     def validate(self, attrs):
         if attrs["payment_method"] == "CASH" and "cash_received" not in attrs:
             raise serializers.ValidationError({"cash_received": "Enter the amount tendered."})
-        if attrs["payment_method"] == "KHQR_MOCK" and "cash_received" in attrs:
+        if attrs["payment_method"] in KHQR_METHODS and "cash_received" in attrs:
             raise serializers.ValidationError({"cash_received": "Cash tender applies only to cash sales."})
         attrs["fulfillment"] = "IN_STORE"
         return attrs
@@ -232,10 +234,6 @@ class RefundSerializer(serializers.ModelSerializer):
         fields = ["id", "return_id", "amount", "currency", "status", "reference", "created_at"]
 
 
-def _verified_receipt(order):
-    return any(attempt.status == "PAID" and attempt.verified_at for attempt in order.payment_attempts.all())
-
-
 class PaymentBalanceSerializer(serializers.Serializer):
     currency = serializers.CharField()
     captured = serializers.DecimalField(max_digits=28, decimal_places=2)
@@ -277,6 +275,15 @@ class OrderSerializer(serializers.ModelSerializer):
     payment_handoff = serializers.SerializerMethodField()
     khqr_enabled = serializers.SerializerMethodField()
     payment_sandbox = serializers.SerializerMethodField()
+    amount_due = serializers.SerializerMethodField()
+
+    def get_amount_due(self, order) -> str:
+        """What is still to be collected before handover, in the order currency (Phase 11 pickup and POS)."""
+        if order.status == "CANCELLED" or order.payment_status in {"PAID", "PARTIALLY_REFUNDED", "REFUNDED", "REFUND_DUE"}:
+            return "0.00"
+        captured = sum(attempt.amount for attempt in order.payment_attempts.all()
+                       if attempt.verified_at and attempt.status == "PAID" and attempt.currency == order.currency)
+        return format(max(order.total - captured, Decimal("0")), ".2f")
 
     @extend_schema_field(PaymentBalanceSerializer(many=True))
     def get_payment_balances(self, order):
@@ -317,7 +324,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "fulfillment_method", "currency", "subtotal", "discount", "shipping", "tax", "total", "delivery_zone_name",
             "pickup_code", "receipt_number", "contact", "expires_at", "fulfilled_at", "created_at", "updated_at", "items",
             "payments", "payment_balances", "returns", "refunds", "can_cancel", "server_time", "mock_enabled", "can_retry_payment",
-            "payment_handoff", "khqr_enabled", "payment_sandbox",
+            "payment_handoff", "khqr_enabled", "payment_sandbox", "amount_due",
         ]
 
     def get_can_cancel(self, order) -> bool:
@@ -336,11 +343,20 @@ class OrderSerializer(serializers.ModelSerializer):
         return order.pickup_code if request and request.user.pk == order.customer_id else ""
 
     def get_receipt_number(self, order) -> str:
-        return order.number if _verified_receipt(order) else ""
+        receipt = order_receipt(order)
+        return receipt.number if receipt else ""
+
+
+def order_receipt(order):
+    """The sequential receipt issued when the order's payment was verified (Phase 11), or None."""
+    try:
+        return order.receipt
+    except ObjectDoesNotExist:
+        return None
 
 
 def _order_rows():
-    return Order.objects.prefetch_related(
+    return Order.objects.select_related("receipt", "actor").prefetch_related(
         "lines__warranties", "lines__reserved_units", "lines__sold_units", "payment_attempts__events",
         "payment_attempts__handoff", "returns", "refunds",
     )
@@ -395,12 +411,125 @@ class OrderDetail(generics.RetrieveAPIView):
         return _my_orders(self.request.user)
 
 
-class OrderReceipt(OrderDetail):
-    def get_object(self):
-        order = super().get_object()
-        if not _verified_receipt(order):
+def masked_serial(serial):
+    """Receipts are customer documents: never the full serial or IMEI, only enough to match the device."""
+    return "•••• " + serial[-4:] if len(serial) > 4 else "••••"
+
+
+class ReceiptStoreSerializer(serializers.Serializer):
+    name = serializers.CharField(allow_blank=True)
+    address = serializers.CharField(allow_blank=True)
+    phone = serializers.CharField(allow_blank=True)
+    receipt_note = serializers.CharField(allow_blank=True)
+
+
+class ReceiptLineSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    sku = serializers.CharField()
+    quantity = serializers.IntegerField()
+    unit_price = _money()
+    discount = _money()
+    total = _money()
+    warranty_months = serializers.IntegerField()
+    warranty_ends = serializers.DateField(allow_null=True)
+    devices = serializers.ListField(child=serializers.CharField(), help_text="Masked serial numbers.")
+
+
+class ReceiptPaymentSerializer(serializers.Serializer):
+    method = serializers.CharField()
+    amount = _money()
+    currency = serializers.CharField()
+    verified_at = serializers.DateTimeField()
+    cash_received = _money(allow_null=True)
+    change = _money(allow_null=True)
+    reference = serializers.CharField(allow_blank=True)
+
+
+class ReceiptRefundSerializer(serializers.Serializer):
+    amount = _money()
+    currency = serializers.CharField()
+    created_at = serializers.DateTimeField()
+
+
+class ReceiptSerializer(serializers.Serializer):
+    """BR-19 receipt. D-16 is blocked: titled "Receipt", store details only as the owner entered them."""
+
+    number = serializers.CharField()
+    issued_at = serializers.DateTimeField()
+    order_id = serializers.IntegerField()
+    order_number = serializers.CharField()
+    channel = serializers.CharField()
+    status = serializers.CharField()
+    fulfillment_method = serializers.CharField()
+    currency = serializers.CharField()
+    subtotal = _money()
+    discount = _money()
+    shipping = _money()
+    tax = _money()
+    total = _money()
+    customer_name = serializers.CharField(allow_blank=True)
+    served_by = serializers.CharField(allow_blank=True)
+    store = ReceiptStoreSerializer()
+    lines = ReceiptLineSerializer(many=True)
+    payments = ReceiptPaymentSerializer(many=True)
+    refunds = ReceiptRefundSerializer(many=True)
+
+
+def receipt_document(order, receipt):
+    lines = []
+    for line in order.lines.all():
+        ends = {warranty.ends_at for warranty in line.warranties.all()}
+        devices = [masked_serial(unit.serial_number) for unit in [*line.sold_units.all(), *line.reserved_units.all()]]
+        lines.append({
+            "name": line.name, "sku": line.sku, "quantity": line.quantity, "unit_price": line.unit_price,
+            "discount": line.discount, "total": line.unit_price * line.quantity - line.discount,
+            "warranty_months": line.warranty_months, "warranty_ends": ends.pop() if len(ends) == 1 else None,
+            "devices": devices,
+        })
+    payments = []
+    for attempt in order.payment_attempts.all():
+        if not attempt.verified_at or attempt.status != "PAID":
+            continue
+        detail = next((event.payload for event in attempt.events.all() if event.kind == "COLLECTION"), {})
+        payments.append({
+            "method": attempt.method, "amount": attempt.amount, "currency": attempt.currency,
+            "verified_at": attempt.verified_at, "cash_received": detail.get("cash_received"),
+            "change": detail.get("change"),
+            "reference": attempt.provider_reference if attempt.provider not in {"cash", "courier"} else "",
+        })
+    staff = order.actor if order.channel == "POS" else None
+    return ReceiptSerializer({
+        "number": receipt.number, "issued_at": receipt.issued_at, "order_id": order.pk, "order_number": order.number,
+        "channel": order.channel, "status": order.status, "fulfillment_method": order.fulfillment_method,
+        "currency": order.currency, "subtotal": order.subtotal, "discount": order.discount, "shipping": order.shipping,
+        "tax": order.tax, "total": order.total, "customer_name": (order.contact or {}).get("name", ""),
+        "served_by": (staff.first_name or "Store staff") if staff else "",
+        # As issued: a later change to the store details never alters a reprint.
+        "store": {"name": receipt.store_name, "address": receipt.store_address, "phone": receipt.store_phone,
+                  "receipt_note": receipt.store_note},
+        "lines": lines, "payments": payments,
+        "refunds": [{"amount": refund.amount, "currency": refund.currency, "created_at": refund.created_at}
+                    for refund in order.refunds.all() if refund.status == "COMPLETED"],
+    }).data
+
+
+class OrderReceipt(generics.GenericAPIView):
+    """Read-only: printing or reprinting never changes the order, its payment or the receipt (Phase 11)."""
+
+    serializer_class = ReceiptSerializer
+
+    def get_queryset(self):
+        return _my_orders(self.request.user)
+
+    @extend_schema(responses=ReceiptSerializer)
+    def get(self, request, pk):
+        order = get_object_or_404(self.get_queryset(), pk=pk)
+        receipt = order_receipt(order)
+        if receipt is None:
             raise Conflict("A receipt requires verified payment.")
-        return order
+        response = Response(receipt_document(order, receipt))
+        response["Cache-Control"] = "private, no-store"
+        return response
 
 
 class POSCheckout(generics.GenericAPIView):

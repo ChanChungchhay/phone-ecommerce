@@ -172,7 +172,8 @@ for decision in ("D-35", "D-37"):
     row = re.search(rf"^\| {decision} \|.*$", register, re.M)
     check(f"decision register: {decision} stays Blocked with a Phase 10 note",
           row is not None and "**Blocked**" in row.group(0) and "Phase 10 (16 December 2026)" in row.group(0))
-check("decision register: summary counts", "**13 Approved** · 27 Proposed · 7 Blocked" in register)
+# The counts change as later phases approve decisions; check_phase00 checks them against the rows.
+check("decision register: summary counts", re.search(r"\*\*\d+ Approved\*\* · \d+ Proposed · \d+ Blocked", register) is not None)
 check("ADR-0005: Phase 10 section", "## Phase 10 implementation" in text("docs/architecture/adr/ADR-0005-payment-gateway-adapter.md"))
 check("API guide: Phase 10 routes", "## Phase 10 KHQR provider API (ABA PayWay)" in text("docs/api/README.md"))
 check("runbook: PayWay mode", "## ABA PayWay mode (Phase 10)" in text("docs/payments.md"))

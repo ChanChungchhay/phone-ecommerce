@@ -91,7 +91,7 @@ class VariantSerializer(serializers.ModelSerializer):
 
 class StaffVariantSerializer(VariantSerializer):
     class Meta(VariantSerializer.Meta):
-        fields = [*VariantSerializer.Meta.fields, "cost"]
+        fields = [*VariantSerializer.Meta.fields, "cost", "barcode"]
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -358,6 +358,8 @@ class VariantWriteSerializer(serializers.ModelSerializer):
     storage = serializers.CharField(max_length=40, required=False, allow_blank=True)
     ram = serializers.CharField(max_length=40, required=False, allow_blank=True)
     color = serializers.CharField(max_length=60, required=False, allow_blank=True)
+    barcode = serializers.RegexField(r"^[A-Za-z0-9-]*$", max_length=64, required=False, allow_blank=True, allow_null=True,
+                                     error_messages={"invalid": "Use letters, digits or dash in the barcode."})
 
     class Meta:
         model = Variant
@@ -434,6 +436,7 @@ class ProductWriteSerializer(serializers.ModelSerializer):
             attrs["slug"] = next_slug
         seen_skus = set()
         seen_ids = set()
+        seen_barcodes = set()
         for variant in variants:
             sku = variant.get("sku", "").upper()
             variant_id = variant.get("id")
@@ -449,6 +452,12 @@ class ProductWriteSerializer(serializers.ModelSerializer):
                 raise ValidationError({"variants": "A variant does not belong to this product."})
             if Variant.objects.filter(sku=sku).exclude(pk=variant_id).exists():
                 raise ValidationError({"variants": f"The SKU {sku} is already in use."})
+            if "barcode" in variant:
+                variant["barcode"] = (variant["barcode"] or "").strip().upper() or None
+                code = variant["barcode"]
+                if code and (code in seen_barcodes or Variant.objects.filter(barcode=code).exclude(pk=variant_id).exists()):
+                    raise ValidationError({"variants": f"The barcode {code} is already in use."})
+                seen_barcodes.add(code)
             seen_skus.add(sku)
             seen_ids.add(variant_id)
         return attrs

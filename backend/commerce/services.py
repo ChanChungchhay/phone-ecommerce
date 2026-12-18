@@ -15,7 +15,8 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from operations.models import CashEntry
-from operations.services import enqueue_order_event, record_cash
+from operations.receipts import issue_receipt
+from operations.services import enqueue_order_event, record_cash, whole_riel
 
 from .access import allowed
 from .models import (
@@ -191,11 +192,20 @@ def _pos_discount(actor, data, subtotal):
         raise PermissionDenied("This account is not authorized to discount POS sales.")
     if not data.get("discount_reason"):
         raise ValidationError({"discount_reason": "Record the reason for this discount."})
-    rate = Decimal(str(getattr(settings, "SMCS_POS_DISCOUNT_RATE", "0.10")))
-    cap = min(subtotal, (subtotal * rate).quantize(CENT, rounding=ROUND_DOWN))
+    cap = pos_discount_cap(actor, subtotal)
     if not ZERO < discount <= cap:
         raise ValidationError({"discount": f"The discount must be within the approved limit of {cap}."})
     return discount
+
+
+def pos_discount_cap(actor, subtotal):
+    """D-07: cashiers none, managers up to the configured share of the sale, the owner (or a delegate) any amount."""
+    if not allowed(actor, "discount_pos"):
+        return ZERO
+    if allowed(actor, "discount_pos_unlimited"):
+        return subtotal
+    rate = Decimal(str(getattr(settings, "SMCS_POS_DISCOUNT_RATE", "0.10")))
+    return min(subtotal, (subtotal * rate).quantize(CENT, rounding=ROUND_DOWN))
 
 
 def _variants_and_price(items, channel, fulfillment, actor, data, zone=None):
@@ -241,6 +251,7 @@ def _payment_event(attempt, reference, kind, amount, currency, payload):
 
 
 def _cash_payment(order, actor, cash_received, *, method):
+    whole_riel(cash_received, order.currency, "cash_received")
     if cash_received < order.total:
         raise ValidationError({"cash_received": "Cash tender is below the amount due."})
     record_cash(actor, order.pk, order.total, order.currency)
@@ -249,6 +260,7 @@ def _cash_payment(order, actor, cash_received, *, method):
         "cash_received": str(cash_received), "change": str(cash_received - order.total),
     })
     order.payment_status = "PAID"
+    issue_receipt(order)
 
 
 def _warranty(line, unit, start):
@@ -501,6 +513,7 @@ def _collect(order, actor, data):
             "evidence_hash": hashlib.sha256(data["evidence"].encode()).hexdigest(),
         })
         order.payment_status = "PAID"
+        issue_receipt(order)
     _save_order(order, "payment_status", actor=actor)
     _audit(actor, "payment.collect", order, {"method": order.payment_method})
     _notice(order, "PAYMENT_PAID")

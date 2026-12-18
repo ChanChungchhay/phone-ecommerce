@@ -174,6 +174,7 @@ def _capture(order, attempt, actor, identity):
         attempt.save(update_fields=["status", "reason", "verified_at"])
         order.payment_status, order.status = "PAID", "CONFIRMED"
         orders._save_order(order, "status", "payment_status", actor=actor, reason="Provider receipt verified")
+        orders.issue_receipt(order)
         orders._notice(order, "PAYMENT_PAID")
         return "SUCCESS"
     _review(order, attempt, kind, identity)

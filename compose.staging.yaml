@@ -32,6 +32,7 @@ x-django: &django
     SMCS_KHQR_HOLD_MINUTES: ${SMCS_KHQR_HOLD_MINUTES:-15}
     SMCS_PICKUP_HOLD_HOURS: ${SMCS_PICKUP_HOLD_HOURS:-48}
     SMCS_POS_DISCOUNT_RATE: ${SMCS_POS_DISCOUNT_RATE:-0.10}
+    SMCS_CASH_OWNER_REVIEW_USD: ${SMCS_CASH_OWNER_REVIEW_USD:-5.00}
   secrets: [ django_secret_key, mysql_app_password ]
   networks: [ data ]
   read_only: true

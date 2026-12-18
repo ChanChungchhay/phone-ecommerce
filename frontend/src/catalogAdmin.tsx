@@ -14,18 +14,18 @@ type AdminProduct = Product & { archived?: boolean; archived_at?: string | null;
 type BulkAction = 'publish' | 'unpublish' | 'archive' | 'restore';
 type SpecInput = { value: string; unknown: boolean };
 type VariantRow = {
-  key: string; id?: number; sku: string; name: string; condition: string; storage: string; ram: string; color: string;
+  key: string; id?: number; sku: string; barcode: string; name: string; condition: string; storage: string; ram: string; color: string;
   price: string; cost: string; currency: string; warranty_months: string; warranty_terms: string; track_serial: boolean; active: boolean;
 };
 
 const emptyMeta: Metadata = { brands: [], categories: [], specifications: [] };
 let rowCounter = 0;
 const newRow = (currency = 'USD'): VariantRow => ({
-  key: 'new-' + ++rowCounter, sku: '', name: '', condition: 'NEW', storage: '', ram: '', color: '', price: '', cost: '',
+  key: 'new-' + ++rowCounter, sku: '', barcode: '', name: '', condition: 'NEW', storage: '', ram: '', color: '', price: '', cost: '',
   currency, warranty_months: '0', warranty_terms: '', track_serial: false, active: true,
 });
 const rowFrom = (variant: AdminVariant): VariantRow => ({
-  key: 'saved-' + variant.id, id: variant.id, sku: variant.sku, name: variant.name || '', condition: variant.condition || 'NEW',
+  key: 'saved-' + variant.id, id: variant.id, sku: variant.sku, barcode: variant.barcode || '', name: variant.name || '', condition: variant.condition || 'NEW',
   storage: variant.storage || '', ram: variant.ram || '', color: variant.color || '', price: variant.price, cost: variant.cost ?? '',
   currency: variant.currency || 'USD', warranty_months: String(variant.warranty_months ?? 0), warranty_terms: variant.warranty_terms || '',
   track_serial: !!variant.track_serial, active: variant.active !== false,
@@ -260,7 +260,7 @@ function ProductEditor({ product, meta, onDone, onCancel }: {
         feature: form.has('feature') ? product?.feature || 'Featured' : '', published: archived ? false : published,
         images: photoUrls(images), compatible_products: compatible, specifications: specPayload(),
         variants: rows.map((row) => ({
-          id: row.id, sku: row.sku.trim(), name: row.name.trim(), condition: row.condition, storage: row.storage, ram: row.ram, color: row.color,
+          id: row.id, sku: row.sku.trim(), barcode: row.barcode.trim() || null, name: row.name.trim(), condition: row.condition, storage: row.storage, ram: row.ram, color: row.color,
           price: row.price, currency: row.currency, warranty_months: Number(row.warranty_months || 0), warranty_terms: row.warranty_terms,
           track_serial: row.track_serial, active: row.active, ...(seeCost && row.cost !== '' ? { cost: row.cost } : {}),
         })),
@@ -336,6 +336,8 @@ function ProductEditor({ product, meta, onDone, onCancel }: {
         <legend>{tr('Variant', 'ប្រភេទរង')} {index + 1}{row.sku ? ' · ' + row.sku.toUpperCase() : ''}{!row.active ? ' · ' + tr('off', 'បិទ') : ''}</legend>
         <div className="field-group">
           <Field label="SKU"><input value={row.sku} required pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" maxLength={80} onChange={(event) => setRow(row.key, { sku: event.target.value })} title={tr('Letters, digits, dot, dash or underscore', 'អក្សរ លេខ ចំណុច សញ្ញាដក ឬ _')} /></Field>
+          <Field label={tr('Barcode (optional)', 'បាកូដ (ជាជម្រើស)')}><input value={row.barcode} pattern="[A-Za-z0-9\-]*" maxLength={64} inputMode="numeric" autoComplete="off"
+            onChange={(event) => setRow(row.key, { barcode: event.target.value })} title={tr('Digits, letters or dash, as printed under the bars', 'លេខ អក្សរ ឬសញ្ញាដក ដូចបានបោះពុម្ពក្រោមបាកូដ')} /></Field>
           <Field label={tr('Variant name', 'ឈ្មោះប្រភេទរង')}><input value={row.name} required maxLength={120} onChange={(event) => setRow(row.key, { name: event.target.value })} /></Field>
           <Field label={tr('Condition', 'សភាព')}><select value={row.condition} onChange={(event) => setRow(row.key, { condition: event.target.value })}><option value="NEW">{tr('New', 'ថ្មី')}</option><option value="USED">{tr('Pre-owned', 'មួយទឹក')}</option></select></Field>
           <Field label={tr('Storage', 'ទំហំផ្ទុក')}><input value={row.storage} maxLength={40} onChange={(event) => setRow(row.key, { storage: event.target.value })} /></Field>

@@ -1,0 +1,71 @@
+/* Phase 11 till additions. Base POS layout lives in panels.css. Large targets, minimal motion. */
+.pos-page .button, .pos-page .filter-chip, .pos-page .icon-button { min-height: 44px; }
+.pos-page .page-heading kbd { margin-inline-start: 4px; }
+
+.pos-offline, .pos-uncertain { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 16px; padding: 12px 16px; border: 1px solid var(--danger); border-radius: 12px; background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.pos-offline p { flex: 1 1 300px; margin: 0; }
+.pos-uncertain { display: grid; margin: 0; }
+.pos-uncertain p { margin: 0; }
+.pos-uncertain .button-row { align-items: center; }
+
+.pos-drawer { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; flex-basis: 100%; }
+.pos-drawer div { display: grid; gap: 1px; }
+.pos-drawer dt { color: var(--muted); font-size: .8rem; }
+.pos-drawer dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.pos-drawer small { color: var(--muted); font-weight: 400; }
+.pos-drawer-expected dd { color: var(--accent); }
+.pos-shift-actions { flex-basis: 100%; }
+.pos-shift .inline-form .field:has(select) { flex: 1 1 240px; }
+.pos-shift .pos-shift-form { flex-basis: 100%; justify-content: flex-start; }
+.pos-shift .pos-shift-form .segmented { flex: 0 1 280px; }
+.pos-shift .pos-shift-form .field:has(input[name='reason']) { flex: 1 1 260px; }
+.pos-review-hint { flex-basis: 100%; margin: 0; color: var(--muted); }
+.pos-review-hint[data-level='OWNER'] { color: var(--danger); }
+
+.pos-open-sales { margin-bottom: 16px; }
+.pos-open-sales h2 { margin: 0 0 8px; font-size: 1.05rem; }
+.pos-open-sales ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pos-open-sales li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.pos-open-sales li > span:first-child { flex: 1 1 200px; }
+
+.pos-pickup { margin-bottom: 16px; }
+.pos-pickup .section-title h2 { margin: 0; font-size: 1.1rem; }
+.pos-pickup-order { display: grid; gap: 10px; max-width: 560px; }
+.pos-pickup-lines { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.pos-pickup-lines li { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+
+.pos-qty-one { grid-column: 2; justify-self: start; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pos-cash-input { font-size: 1.35rem; font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+.pos-change-line strong, .pos-change strong { font-size: 1.2rem; color: var(--positive); font-variant-numeric: tabular-nums; }
+.pos-change { margin: 0; }
+.pos-block-reason { min-height: 1.2em; margin: 0; color: var(--muted); font-size: .88rem; }
+.pos-block-reason:empty { display: none; }
+.pos-checkout { display: grid; gap: 10px; }
+.pos-done .pos-change { font-size: 1.05rem; }
+.pos-qr .section-title { align-items: center; }
+.pos-qr .section-title h2 { margin: 0; font-size: 1.1rem; }
+.pos-qr .demo-payment { margin: 0; }
+.pos-qr .button-row > span, .pos-uncertain .button-row > span { flex-basis: 100%; }
+
+.pos-dialog-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / .55); }
+.pos-dialog { width: min(480px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+.pos-dialog .section-title { align-items: center; }
+.pos-dialog h2 { margin: 0; font-size: 1.1rem; }
+.pos-help-list { display: grid; gap: 8px; margin: 12px 0; }
+.pos-help-list div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; align-items: center; }
+.pos-help-list dt { display: flex; flex-wrap: wrap; gap: 4px; }
+.pos-help-list dd { margin: 0; }
+
+/* Desktop and landscape tablet: the sale column scrolls on its own and the totals stay in view. */
+@media (min-width: 901px) {
+  .pos-side { max-height: calc(100vh - var(--site-header-height, 72px) - 32px); overflow: auto; overscroll-behavior: contain; }
+  .pos-checkout { position: sticky; bottom: 0; margin: 0 -4px -4px; padding: 10px 4px 4px; background: var(--panel); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pos-page *, .pos-page *::before, .pos-page *::after { transition: none !important; animation: none !important; }
+}
+
+@media print {
+  .pos-offline, .pos-shift, .pos-open-sales, .pos-dialog-backdrop { display: none !important; }
+}

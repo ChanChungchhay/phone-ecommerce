@@ -314,9 +314,12 @@ class CommerceTests(CommerceFixtures, TestCase):
         )
         self.assertEqual((payment.status_code, payment.data["payment_status"]), (200, "PAID"))
         client.force_authenticate(user=self.customer)
-        for _ in range(2):
-            receipt = client.get(receipt_url)
-            self.assertEqual((receipt.status_code, receipt.data["receipt_number"]), (200, submitted.data["number"]))
+        reprints = [client.get(receipt_url) for _ in range(2)]
+        self.assertEqual([reprint.status_code for reprint in reprints], [200, 200])
+        self.assertEqual(reprints[0].data, reprints[1].data, "A reprint reads the same receipt.")
+        self.assertRegex(reprints[0].data["number"], r"^R-\d{6}$")
+        self.assertEqual(reprints[0].data["order_number"], submitted.data["number"])
+        self.assertEqual(client.get(f"{endpoint}{order_id}/").data["receipt_number"], reprints[0].data["number"])
         self.assertEqual(StockMovement.objects.count(), 1)
         self.assertEqual(PaymentEvent.objects.count(), 1)
 
